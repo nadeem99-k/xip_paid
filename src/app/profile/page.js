@@ -94,12 +94,12 @@ export default function ProfilePage() {
                                                 <p className="text-xl font-black text-blue-950">{user.referral_count || 0}</p>
                                             </div>
                                             <div className="bg-white p-4 rounded-2xl border border-blue-50 text-center">
-                                                <p className="text-[8px] font-black uppercase text-blue-900/30 tracking-widest mb-1">Rewards Won</p>
-                                                <p className="text-xl font-black text-blue-600">{user.referral_rewarded_count || 0}</p>
+                                                <p className="text-[8px] font-black uppercase text-blue-900/30 tracking-widest mb-1">Coins Earned</p>
+                                                <p className="text-xl font-black text-blue-600">{(user.referral_rewarded_count ?? user.referral_count ?? 0) * 6}</p>
                                             </div>
                                         </div>
                                         <p className="text-[8px] font-bold text-blue-900/40 leading-relaxed italic bg-blue-50/50 p-3 rounded-xl">
-                                            💡 Reward of 10 coins is granted only when your referred friend completes their first purchase. Self-referrals will be blocked.
+                                            💡 Earn 6 coins immediately for each verified friend who signs up with your invite link. Duplicate/same-IP accounts are blocked.
                                         </p>
                                     </div>
                                 </div>

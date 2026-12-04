@@ -212,7 +212,7 @@ export async function getAuthenticatedUser(ipAddress = null) {
 
 /**
  * Processes a referral by linking a new user to their referrer and rewarding the referrer.
- * Rewards: 10 coins for every 3 successful referrals.
+ * Rewards: 6 coins immediately for each verified invited signup.
  */
 export async function processReferral(newUserEmail, referralCode) {
     if (!referralCode || !newUserEmail) return;
@@ -223,7 +223,7 @@ export async function processReferral(newUserEmail, referralCode) {
         // 1. Find the referrer (Check both tables)
         let { data: referrer, error: referrerError } = await adminDb
             .from("users")
-            .select("id, referral_count, referral_rewarded_count, coins, email")
+            .select("id, referral_count, referral_rewarded_count, coins, email, ip_address")
             .eq("referral_code", referralCode)
             .maybeSingle();
 
@@ -232,7 +232,7 @@ export async function processReferral(newUserEmail, referralCode) {
         if (!referrer && !referrerError) {
             const { data: oldReferrer, error: oldReferrerError } = await adminDb
                 .from("old_users")
-                .select("id, referral_count, referral_rewarded_count, coins, email")
+                .select("id, referral_count, referral_rewarded_count, coins, email, ip_address")
                 .eq("referral_code", referralCode)
                 .maybeSingle();
             
@@ -254,10 +254,10 @@ export async function processReferral(newUserEmail, referralCode) {
             return;
         }
 
-        // 2. Update the new user with referred_by (Check both tables)
+        // 2. Fetch the new user (Check both tables)
         let { data: newcomer, error: fetchNewUserError } = await adminDb
             .from("users")
-            .select("id, referred_by, ip_address")
+            .select("id, referred_by, ip_address, package")
             .eq("email", newUserEmail)
             .maybeSingle();
 
@@ -266,7 +266,7 @@ export async function processReferral(newUserEmail, referralCode) {
         if (!newcomer && !fetchNewUserError) {
             const { data: oldNewcomer, error: oldNewcomerError } = await adminDb
                 .from("old_users")
-                .select("id, referred_by, ip_address")
+                .select("id, referred_by, ip_address, package")
                 .eq("email", newUserEmail)
                 .maybeSingle();
             
@@ -282,10 +282,22 @@ export async function processReferral(newUserEmail, referralCode) {
             return;
         }
 
+        // Idempotency guard: never process/reward twice for the same newcomer
+        if (newcomer.referred_by) {
+            console.log(`[Referral] User ${newUserEmail} already linked to a referrer. Skipping.`);
+            return;
+        }
+
+        // Do not reward if newcomer was flagged/banned as a multi-account
+        if (newcomer.package === 'banned') {
+            console.warn(`[Referral] New user ${newUserEmail} is banned/flagged. Linking without reward.`);
+            await adminDb.from(newcomerTable).update({ referred_by: referrer.id }).eq("id", newcomer.id);
+            return;
+        }
+
         // 2.5 Multi-Account Check (IP based)
-        // Check if there are other users with the same IP address
+        let rewardBlocked = false;
         if (newcomer.ip_address) {
-            // Check whitelist first
             const { data: whitelistData } = await adminDb
                 .from("system_settings")
                 .select("value")
@@ -298,6 +310,11 @@ export async function processReferral(newUserEmail, referralCode) {
             if (isWhitelisted) {
                 console.log(`[Referral] User ${newUserEmail} or IP ${newcomer.ip_address} is WHITELISTED. Bypassing multi-account check.`);
             } else {
+                if (referrer.ip_address && referrer.ip_address === newcomer.ip_address) {
+                    console.warn(`[Referral] Blocked self-referral IP match for ${newUserEmail} (${newcomer.ip_address}).`);
+                    return;
+                }
+
                 const { count: countUsers, error: ipCheckErrorUsers } = await adminDb
                     .from("users")
                     .select('*', { count: 'exact', head: true })
@@ -316,17 +333,9 @@ export async function processReferral(newUserEmail, referralCode) {
                     console.error(`[Referral] IP check error for ${newUserEmail}:`, ipCheckErrorUsers?.message || ipCheckErrorOld?.message);
                 } else if (count > 0) {
                     console.warn(`[Referral] Potential multi-account detected for ${newUserEmail} (IP: ${newcomer.ip_address}). Referral reward blocked.`);
-                    // We still link them for tracking, but we won't increment the reward counter later
-                    await adminDb.from(newcomerTable).update({ referred_by: referrer.id }).eq("id", newcomer.id);
-                    return;
+                    rewardBlocked = true;
                 }
             }
-        }
-
-        // 2. CHECK FOR SELF-REFERRAL (IP MATCH)
-        if (referrer.ip_address && newcomer.ip_address && referrer.ip_address === newcomer.ip_address) {
-            console.warn(`[Referral] Blocked potential self-referral for IP: ${referrer.ip_address}`);
-            return;
         }
 
         console.log(`[Referral] Linking newcomer ${newcomer.id} to referrer ${referrer.email} (${referrer.id})`);
@@ -341,7 +350,25 @@ export async function processReferral(newUserEmail, referralCode) {
             return;
         }
 
-        console.log(`[Referral] Success: ${newUserEmail} is now linked to referrer ${referrer.email}. Reward will be granted when newcomer buys a plan.`);
+        if (rewardBlocked) {
+            return;
+        }
+
+        const REFERRAL_REWARD_COINS = 6;
+        const { error: rewardErr } = await adminDb
+            .from(referrerTable)
+            .update({
+                referral_count: (referrer.referral_count || 0) + 1,
+                referral_rewarded_count: (referrer.referral_rewarded_count || 0) + 1,
+                coins: (referrer.coins || 0) + REFERRAL_REWARD_COINS
+            })
+            .eq("id", referrer.id);
+
+        if (rewardErr) {
+            console.error(`[Referral] Failed to credit ${REFERRAL_REWARD_COINS} coins to referrer ${referrer.email}:`, rewardErr.message);
+        } else {
+            console.log(`[Referral] Credited ${REFERRAL_REWARD_COINS} coins to ${referrer.email} for signup of ${newUserEmail}.`);
+        }
     } catch (err) {
         console.error("[Referral] Unexpected error in processReferral:", err);
     }

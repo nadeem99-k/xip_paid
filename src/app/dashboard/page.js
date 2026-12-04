@@ -3,6 +3,13 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useUser } from '@/hooks/useUser';
+import PaymentAccountsCard from '@/components/PaymentAccountsCard';
+import {
+    DEFAULT_COIN_PACKS,
+    DEFAULT_PAYMENT_METHODS,
+    mergeCoinPacksWithSettings,
+    mergePaymentMethodsWithSettings
+} from '@/lib/pricing';
 
 
 
@@ -54,11 +61,14 @@ function DashboardContent() {
     const [fsTargetPreview, setFsTargetPreview] = useState(null);
     const [fsResult, setFsResult] = useState(null);
     const [isSwapping, setIsSwapping] = useState(false);
-    const [paymentInfo, setPaymentInfo] = useState({ easypaisa: '', jazzcash: '', account_name: '', support_number: '' });
+    const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
+    const [paymentInfo, setPaymentInfo] = useState(DEFAULT_PAYMENT_METHODS);
+    const [paymentMethod, setPaymentMethod] = useState('easypaisa');
 
     const [copiedField, setCopiedField] = useState(null);
     const [referrals, setReferrals] = useState([]);
     const [isLoadingReferrals, setIsLoadingReferrals] = useState(false);
+    const [referralError, setReferralError] = useState('');
     // Derived user data
     const displayUser = authUser ? { ...authUser, ...user } : user;
     const isFreeUser = !displayUser?.package || displayUser?.package === 'free' || displayUser?.package === 'trial';
@@ -68,48 +78,6 @@ function DashboardContent() {
         setCopiedField(field);
         setTimeout(() => setCopiedField(null), 2000);
     };
-
-    const COIN_PACKS = [
-        {
-            id: '3_coins',
-            name: 'Starter Pack',
-            coins: 3,
-            price: 50,
-            icon: '🪙',
-            description: 'Perfect for a quick test.',
-            features: ['3 Coins (No Daily Limit)', 'High Quality 8K Photos', 'Fast Processing', 'Permanent Access']
-        },
-        {
-            id: '9_coins',
-            name: 'Pro Pack',
-            coins: 9,
-            price: 100,
-            originalPrice: 150,
-            icon: '💎',
-            description: 'Most popular for regular users.',
-            features: ['9 Premium Coins (No Limit)', 'Advanced AI Access', 'Faster Generation', 'Multi-Device Support']
-        },
-        {
-            id: '25_coins',
-            name: 'Elite Pack',
-            coins: 25,
-            price: 250,
-            originalPrice: 350,
-            icon: '🚀',
-            description: 'Best value for power users.',
-            features: ['25 Elite Coins (No Limit)', 'Priority AI Access', 'Ultra-Fast Generation', 'Lifetime History']
-        },
-        {
-            id: '100_coins',
-            name: 'Master Pack',
-            coins: 100,
-            price: 500,
-            originalPrice: 800,
-            icon: '👑',
-            description: 'Ultimate power for professionals.',
-            features: ['100 Ultra Coins (No Limit)', 'Unlimited Speed', 'Priority Support', 'Lifetime History']
-        },
-    ];
 
     const NAME_MAP = {
         providers: {
@@ -144,8 +112,16 @@ function DashboardContent() {
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
+                    const pr = data.settings.find(s => s.key === 'pricing');
+                    if (pr?.value) setCoinPacks(mergeCoinPacksWithSettings(pr.value));
                     const pm = data.settings.find(s => s.key === 'payment_methods');
-                    if (pm?.value) setPaymentInfo(pm.value);
+                    if (pm?.value) {
+                        const merged = mergePaymentMethodsWithSettings(pm.value);
+                        setPaymentInfo(merged);
+                        if (!merged.easypaisa && merged.jazzcash) {
+                            setPaymentMethod('jazzcash');
+                        }
+                    }
                 }
             })
             .catch(() => {});
@@ -167,7 +143,6 @@ function DashboardContent() {
             fetchUserPayments(signal);
         } else if (activeTab === 'referral') {
             fetchReferrals(signal);
-            if (authUser) fetchUser(signal);
         }
 
         return () => controller.abort(new DOMException('Dashboard cleanup', 'AbortError'));
@@ -291,18 +266,21 @@ function DashboardContent() {
     const fetchReferrals = async (signal) => {
         const fetchSignal = signal instanceof AbortSignal ? signal : null;
         setIsLoadingReferrals(true);
+        setReferralError('');
         try {
             const res = await fetch('/api/user/referrals', { signal: fetchSignal });
             const data = await res.json();
             if (data.success) {
-                setReferrals(data.referrals);
+                setReferrals(data.referrals || []);
+            } else {
+                setReferralError(data.error || 'Could not load invited members.');
             }
         } catch (err) {
             if (err.name === 'AbortError') return;
             console.error("Fetch referrals error:", err);
+            setReferralError('Failed to load invited members.');
         } finally {
-            if (fetchSignal && !fetchSignal.aborted) setIsLoadingReferrals(false);
-            else if (!fetchSignal) setIsLoadingReferrals(false);
+            setIsLoadingReferrals(false);
         }
     };
 
@@ -388,7 +366,7 @@ function DashboardContent() {
 
     const handlePaymentUpload = async (e) => {
         e.preventDefault();
-        const pack = COIN_PACKS.find(p => p.id === selectedPackage);
+        const pack = coinPacks.find(p => p.id === selectedPackage);
         if (!paymentProof || !pack) return;
 
         const finalPrice = getDiscountedPrice(pack.price);
@@ -397,7 +375,7 @@ function DashboardContent() {
         const formData = new FormData();
         formData.append('proof', paymentProof);
         formData.append('amount', finalPrice);
-        formData.append('method', 'easypaisa');
+        formData.append('method', paymentMethod);
         formData.append('package', `${pack.coins} Coins`);
         if (promoData) {
             formData.append('promo_code', promoData.code);
@@ -644,7 +622,7 @@ function DashboardContent() {
         }
     };
 
-    const selectedPack = COIN_PACKS.find(p => p.id === selectedPackage);
+    const selectedPack = coinPacks.find(p => p.id === selectedPackage);
     const finalPrice = selectedPack ? getDiscountedPrice(selectedPack.price) : 0;
 
     return (
@@ -784,7 +762,7 @@ function DashboardContent() {
                                             onClick={() => setActiveTab('referral')}
                                             className="flex items-center gap-2 px-5 py-2.5 bg-green-50 text-green-700 border border-green-200 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-sm hover:bg-green-100 transition-all"
                                         >
-                                            <span>🤝</span> Refer & Earn 10 Coins
+                                            <span>🤝</span> Refer & Earn 6 Coins
                                         </button>
                                         <div className="flex flex-col items-end gap-1">
                                             <div className="flex items-center gap-5 bg-blue-50/50 p-2 pr-8 rounded-2xl border border-blue-100">
@@ -1345,21 +1323,20 @@ function DashboardContent() {
                         <div className="space-y-12 pb-10">
                             <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-8 border-b border-blue-50">
                                 <div className="space-y-2">
-                                    <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-blue-950">Referral <span className="text-blue-600">Program</span></h1>
-                                    <p className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.3em]">Invite friends & earn premium credits</p>
+                                    <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-blue-950">Invite &amp; <span className="text-blue-600">Earn 6 Coins</span></h1>
+                                    <p className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.3em]">Instant reward when your friend signs up</p>
                                 </div>
                                 <div className="flex items-center gap-3">
-                                    <div className="px-5 py-2.5 bg-blue-50 text-blue-600 rounded-2xl text-[10px] font-black uppercase tracking-widest border border-blue-100">
-                                        Active Rewards
+                                    <div className="px-5 py-2.5 bg-green-50 text-green-700 rounded-2xl text-[10px] font-black uppercase tracking-widest border border-green-100">
+                                        +6 Coins / Signup
                                     </div>
                                 </div>
                             </header>
 
                             <div className="grid lg:grid-cols-12 gap-8 md:gap-12">
-                                {/* Left Side: Sharing Card */}
+                                {/* Left Side: Sharing Card + Guidelines */}
                                 <div className="lg:col-span-7 space-y-8">
                                     <div className="relative group overflow-hidden p-8 md:p-12 bg-gradient-to-br from-blue-600 to-blue-700 rounded-[3rem] text-white shadow-2xl shadow-blue-600/20">
-                                        {/* Decorative elements */}
                                         <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -mr-20 -mt-20 blur-3xl group-hover:bg-white/10 transition-all duration-700"></div>
                                         <div className="absolute bottom-0 left-0 w-40 h-40 bg-blue-400/10 rounded-full -ml-10 -mb-10 blur-2xl"></div>
 
@@ -1367,13 +1344,13 @@ function DashboardContent() {
                                             <div className="space-y-3">
                                                 <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-md rounded-full border border-white/10 text-[9px] font-black uppercase tracking-widest text-blue-50">
                                                     <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse"></span>
-                                                    Earn 10 Coins
+                                                    Instant 6 Coins Per Signup
                                                 </div>
                                                 <h3 className="text-3xl md:text-5xl font-black tracking-tighter leading-tight">
-                                                    Share your link,<br className="hidden md:block" /> get <span className="text-blue-100">Free Credits.</span>
+                                                    Invite 1 Friend,<br className="hidden md:block" /> Get <span className="text-blue-100">6 Coins Instantly.</span>
                                                 </h3>
-                                                <p className="text-sm md:text-base font-medium text-blue-50/80 leading-relaxed max-w-md">
-                                                    Refer 3 friends and unlock 10 premium coins instantly. Your friends also get 2 bonus coins on signup!
+                                                <p className="text-sm md:text-base font-medium text-blue-50/85 leading-relaxed max-w-md">
+                                                    Share your link with friends. As soon as they sign up using your link, 6 coins are added straight to your account — no purchase required!
                                                 </p>
                                             </div>
 
@@ -1405,14 +1382,14 @@ function DashboardContent() {
                                                             disabled={!displayUser?.referral_code}
                                                             className="flex-1 sm:flex-none px-8 py-4 bg-white text-blue-600 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-white shadow-lg active:scale-95 transition-all flex items-center justify-center min-w-[120px] disabled:opacity-50"
                                                         >
-                                                            {copiedField === 'ref' ? 'Copied' : 'Copy'}
+                                                            {copiedField === 'ref' ? 'Copied!' : 'Copy'}
                                                         </button>
                                                         {isMounted && navigator.share && (
                                                             <button
                                                                 onClick={() => {
                                                                     navigator.share({
-                                                                        title: 'XIP AI - Premium Generation',
-                                                                        text: 'Join me on XIP AI and get bonus credits!',
+                                                                        title: 'XIP AI - Free AI Studio',
+                                                                        text: 'Join XIP AI with my invite link!',
                                                                         url: `${window.location.origin}?ref=${displayUser.referral_code}`
                                                                     }).catch(() => { });
                                                                 }}
@@ -1427,108 +1404,158 @@ function DashboardContent() {
                                         </div>
                                     </div>
 
+                                    {/* Stats Row */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                                         <div className="p-8 border border-blue-50 rounded-[2.5rem] bg-white group hover:border-blue-200 transition-all">
                                             <div className="flex items-center justify-between mb-4">
-                                                <p className="text-[10px] font-black uppercase tracking-widest text-blue-900/30">Total Referrals</p>
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-blue-900/30">Verified Invites</p>
                                                 <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-sm group-hover:scale-110 transition-transform">👥</div>
                                             </div>
                                             <div className="flex items-baseline gap-2">
                                                 <p className="text-4xl font-black tracking-tighter text-blue-950">{displayUser?.referral_count || 0}</p>
-                                                <span className="text-[10px] font-black text-blue-600 uppercase">Users</span>
+                                                <span className="text-[10px] font-black text-blue-600 uppercase">Friends</span>
                                             </div>
                                         </div>
                                         <div className="p-8 border border-blue-50 rounded-[2.5rem] bg-white group hover:border-blue-200 transition-all">
                                             <div className="flex items-center justify-between mb-4">
-                                                <p className="text-[10px] font-black uppercase tracking-widest text-blue-900/30">Rewards Earned</p>
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-blue-900/30">Coins Earned</p>
                                                 <div className="w-8 h-8 rounded-xl bg-yellow-50 flex items-center justify-center text-sm group-hover:scale-110 transition-transform">🪙</div>
                                             </div>
                                             <div className="flex items-baseline gap-2">
-                                                <p className="text-4xl font-black tracking-tighter text-blue-950">{Math.floor((displayUser?.referral_rewarded_count || 0) / 3) * 10}</p>
+                                                <p className="text-4xl font-black tracking-tighter text-blue-950">{(displayUser?.referral_rewarded_count ?? displayUser?.referral_count ?? 0) * 6}</p>
                                                 <span className="text-[10px] font-black text-blue-600 uppercase">Total Coins</span>
                                             </div>
                                         </div>
                                     </div>
+
+                                    {/* Clear Step-by-Step Guidelines */}
+                                    <div className="p-8 border border-blue-100 rounded-[2.5rem] bg-blue-50/30 space-y-6">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <p className="text-[10px] font-black uppercase tracking-[0.25em] text-blue-600">Guidelines</p>
+                                                <h3 className="text-xl font-black tracking-tight text-blue-950">How You Get 6 Coins</h3>
+                                            </div>
+                                            <span className="px-3 py-1 bg-white border border-blue-100 rounded-full text-[9px] font-black uppercase tracking-widest text-blue-600">3 Simple Steps</span>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                            <div className="bg-white p-5 rounded-2xl border border-blue-50 space-y-2">
+                                                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-black text-xs flex items-center justify-center">1</div>
+                                                <p className="text-xs font-black text-blue-950">Share Link</p>
+                                                <p className="text-[11px] font-medium text-blue-900/60 leading-relaxed">Copy your personal link above and send it on WhatsApp or Telegram.</p>
+                                            </div>
+                                            <div className="bg-white p-5 rounded-2xl border border-blue-50 space-y-2">
+                                                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-black text-xs flex items-center justify-center">2</div>
+                                                <p className="text-xs font-black text-blue-950">Friend Signs Up</p>
+                                                <p className="text-[11px] font-medium text-blue-900/60 leading-relaxed">Your friend opens your link and registers with a fresh Google account.</p>
+                                            </div>
+                                            <div className="bg-white p-5 rounded-2xl border border-blue-50 space-y-2">
+                                                <div className="w-8 h-8 rounded-xl bg-green-600 text-white font-black text-xs flex items-center justify-center">3</div>
+                                                <p className="text-xs font-black text-blue-950">Get +6 Coins</p>
+                                                <p className="text-[11px] font-medium text-blue-900/60 leading-relaxed">6 coins are added automatically — good for 3 Bikini/FaceSwap or 1 Nude photo!</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-white/90 p-4 rounded-2xl border border-amber-100 flex items-start gap-3">
+                                            <span className="text-base mt-0.5">🛡️</span>
+                                            <p className="text-[11px] font-bold text-blue-950/70 leading-relaxed">
+                                                <span className="font-black text-blue-950">Important Rules:</span> Only genuine new users count. Creating fake or multiple accounts on the same phone/IP or inviting yourself will automatically block the 6-coin reward.
+                                            </p>
+                                        </div>
+                                    </div>
                                 </div>
 
-                                {/* Right Side: Progress & History */}
+                                {/* Right Side: Reward Breakdown & Invited Members */}
                                 <div className="lg:col-span-5 space-y-8">
-                                    <div className="p-10 border border-blue-50 rounded-[3rem] bg-blue-50/20 backdrop-blur-sm space-y-8">
-                                        <div className="flex justify-between items-start">
+                                    <div className="p-8 border border-blue-50 rounded-[3rem] bg-blue-50/20 backdrop-blur-sm space-y-6">
+                                        <div className="flex justify-between items-center">
                                             <div className="space-y-1">
-                                                <p className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/40">Progress to Reward</p>
+                                                <p className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/40">Reward Per Invite</p>
                                                 <h3 className="text-3xl font-black tracking-tighter text-blue-950">
-                                                    {(displayUser?.referral_count || 0) % 3} <span className="text-blue-600">/ 3</span>
+                                                    +6 <span className="text-blue-600">Coins</span>
                                                 </h3>
                                             </div>
-                                            <div className="text-right">
-                                                <div className="text-[10px] font-black text-blue-600 uppercase tracking-widest bg-blue-100/50 px-3 py-1 rounded-full border border-blue-100">
-                                                    Next: 10 Coins
-                                                </div>
+                                            <div className="text-[10px] font-black text-green-700 uppercase tracking-widest bg-green-50 px-3 py-1.5 rounded-full border border-green-100">
+                                                Instant Credit
                                             </div>
                                         </div>
 
-                                        <div className="space-y-4">
-                                            <div className="h-5 bg-white rounded-full overflow-hidden border border-blue-100 p-1.5 shadow-inner">
-                                                <div
-                                                    className="h-full bg-gradient-to-r from-blue-500 to-blue-600 rounded-full transition-all duration-[1500ms] shadow-lg"
-                                                    style={{ width: `${Math.max(5, ((displayUser?.referral_count || 0) % 3) / 3 * 100)}%` }}
-                                                ></div>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div className="bg-white p-4 rounded-2xl border border-blue-50">
+                                                <p className="text-[9px] font-black uppercase tracking-widest text-blue-900/40">1 Invite =</p>
+                                                <p className="text-sm font-black text-blue-950 mt-1">3 Bikini / Swap Photos</p>
                                             </div>
-                                            <div className="flex justify-between px-1 text-[8px] font-black text-blue-900/20 uppercase tracking-[0.2em]">
-                                                <span>Start</span>
-                                                <span className={((displayUser?.referral_count || 0) % 3) >= 1 ? 'text-blue-600' : ''}>Friend 1</span>
-                                                <span className={((displayUser?.referral_count || 0) % 3) >= 2 ? 'text-blue-600' : ''}>Friend 2</span>
-                                                <span className="text-blue-600">Reward</span>
-                                            </div>
-                                        </div>
-
-                                        <div className="bg-white/80 p-6 rounded-3xl border border-blue-50/50 flex gap-4 shadow-sm items-center">
-                                            <div className="w-12 h-12 bg-blue-600/5 rounded-2xl flex items-center justify-center text-2xl">✨</div>
-                                            <div className="space-y-1">
-                                                <p className="text-[10px] font-black text-blue-950 uppercase tracking-widest">Share Everywhere</p>
-                                                <p className="text-[9px] text-blue-900/40 font-bold leading-relaxed">Post your link on Telegram, WhatsApp or Twitter groups for fastest credit mining.</p>
+                                            <div className="bg-white p-4 rounded-2xl border border-blue-50">
+                                                <p className="text-[9px] font-black uppercase tracking-widest text-blue-900/40">1 Invite =</p>
+                                                <p className="text-sm font-black text-blue-950 mt-1">1 Nude Mode Photo</p>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div className="bg-blue-950 rounded-[3rem] p-8 md:p-10 text-white space-y-8 shadow-2xl shadow-blue-950/20">
-                                        <div className="flex items-center justify-between pb-6 border-b border-white/5">
+                                    <div className="bg-blue-950 rounded-[3rem] p-8 md:p-10 text-white space-y-6 shadow-2xl shadow-blue-950/20">
+                                        <div className="flex items-center justify-between pb-5 border-b border-white/10">
                                             <div className="flex items-center gap-4">
-                                                <div className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center text-xl">🚀</div>
+                                                <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center text-xl">👥</div>
                                                 <div className="space-y-0.5">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-white/30">Recent Activity</p>
-                                                    <p className="text-[10px] font-bold">New people joining in</p>
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-white/40">Invited Members</p>
+                                                    <p className="text-[11px] font-bold text-white/90">{referrals.length} {referrals.length === 1 ? 'person' : 'people'} joined via your link</p>
                                                 </div>
                                             </div>
-                                            <button onClick={fetchReferrals} className="text-[9px] font-bold text-blue-400 hover:text-blue-300 transition-colors">REFRESH</button>
+                                            <button
+                                                onClick={() => fetchReferrals()}
+                                                disabled={isLoadingReferrals}
+                                                className="px-3 py-1.5 rounded-lg bg-white/10 text-[9px] font-black uppercase tracking-widest text-blue-300 hover:bg-white/20 transition-colors disabled:opacity-50"
+                                            >
+                                                {isLoadingReferrals ? 'Loading...' : 'Refresh'}
+                                            </button>
                                         </div>
 
-                                        {isLoadingReferrals ? (
-                                            <div className="flex flex-col items-center justify-center py-12 gap-4">
-                                                <div className="w-8 h-8 border-2 border-white/10 border-t-blue-500 rounded-full animate-spin"></div>
-                                                <p className="text-[9px] font-black uppercase tracking-widest text-white/20">Syncing database...</p>
+                                        {referralError ? (
+                                            <div className="py-10 text-center space-y-3">
+                                                <p className="text-xs font-bold text-red-300">{referralError}</p>
+                                                <button
+                                                    onClick={() => fetchReferrals()}
+                                                    className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-xl text-[10px] font-black uppercase tracking-widest text-white transition-all"
+                                                >
+                                                    Try Again
+                                                </button>
+                                            </div>
+                                        ) : isLoadingReferrals && referrals.length === 0 ? (
+                                            <div className="space-y-3">
+                                                {[0, 1, 2].map((skeleton) => (
+                                                    <div key={skeleton} className="h-14 rounded-2xl bg-white/5 animate-pulse" />
+                                                ))}
                                             </div>
                                         ) : referrals.length > 0 ? (
-                                            <div className="space-y-3 max-h-[280px] overflow-y-auto pr-2 custom-scrollbar">
+                                            <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                                                 {referrals.map((ref, idx) => (
-                                                    <div key={idx} className="group flex justify-between items-center bg-white/5 hover:bg-white/10 p-4 rounded-2xl border border-white/5 transition-all">
-                                                        <div className="flex items-center gap-3">
-                                                            <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] font-black text-blue-400">
+                                                    <div key={idx} className="group flex justify-between items-center bg-white/5 hover:bg-white/10 p-4 rounded-2xl border border-white/5 transition-all gap-3">
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] font-black text-blue-300 shrink-0">
                                                                 {ref.email[0].toUpperCase()}
                                                             </div>
-                                                            <div className="text-[10px] font-bold text-white/90">{ref.email}</div>
+                                                            <div className="min-w-0">
+                                                                <div className="text-[11px] font-bold text-white/90 truncate">{ref.email}</div>
+                                                                <div className="text-[9px] font-bold text-white/40">
+                                                                    {new Date(ref.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                                </div>
+                                                            </div>
                                                         </div>
-                                                        <div className="text-[8px] font-black uppercase text-blue-400/50">
-                                                            {new Date(ref.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                                                        </div>
+                                                        <span className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0 ${
+                                                            ref.status === 'blocked'
+                                                                ? 'bg-red-500/20 text-red-300'
+                                                                : 'bg-green-500/20 text-green-300'
+                                                        }`}>
+                                                            {ref.status === 'blocked' ? 'Blocked' : '+6 Coins'}
+                                                        </span>
                                                     </div>
                                                 ))}
                                             </div>
                                         ) : (
-                                            <div className="py-16 text-center space-y-4 opacity-30">
+                                            <div className="py-12 text-center space-y-3 opacity-60">
                                                 <div className="text-4xl">💎</div>
-                                                <p className="text-[10px] font-black uppercase tracking-widest">No referrals recorded yet</p>
+                                                <p className="text-[11px] font-black uppercase tracking-widest">No invited members yet</p>
+                                                <p className="text-[10px] text-white/50">Share your invite link above — each friend who signs up gives you +6 coins.</p>
                                             </div>
                                         )}
                                     </div>
@@ -1564,7 +1591,7 @@ function DashboardContent() {
                             {!selectedPackage ? (
                                 <div className="space-y-16">
                                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 md:gap-8">
-                                        {COIN_PACKS.map((pack) => (
+                                        {coinPacks.map((pack) => (
                                             <div
                                                 key={pack.id}
                                                 onClick={() => setSelectedPackage(pack.id)}
@@ -1685,71 +1712,13 @@ function DashboardContent() {
 
                                     <form onSubmit={handlePaymentUpload} className="space-y-8 bg-white p-10 rounded-[3rem] border border-blue-100 shadow-2xl shadow-blue-950/[0.03]">
                                         <div className="space-y-6">
-                                            <div className="bg-blue-50/50 p-8 rounded-[2.5rem] border border-blue-50 space-y-6">
-                                                <div className="flex justify-between items-center">
-                                                    <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em]">Payment Method</span>
-                                                    <span className="px-3 py-1 bg-green-50 text-green-600 border border-green-100 rounded-full text-[9px] font-black uppercase tracking-widest">EasyPaisa</span>
-                                                </div>
-
-                                                <div className="space-y-2 border-b border-blue-100 pb-6">
-                                                    <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Number</span>
-                                                    <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
-                                                        <span className="flex-1 text-2xl md:text-3xl font-black text-blue-950 tracking-tighter font-mono">{paymentInfo.easypaisa || '03422168420'}</span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleCopy(paymentInfo.easypaisa || '03422168420', 'easypaisa')}
-                                                            className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'easypaisa' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
-                                                        >
-                                                            {copiedField === 'easypaisa' ? 'Copied!' : 'Copy'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                                {paymentInfo.jazzcash && (
-                                                    <div className="space-y-6">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em]">Payment Method</span>
-                                                            <span className="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-full text-[9px] font-black uppercase tracking-widest">JazzCash</span>
-                                                        </div>
-
-                                                        <div className="space-y-2 border-b border-blue-100 pb-6">
-                                                            <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Number</span>
-                                                            <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
-                                                                <span className="flex-1 text-2xl md:text-3xl font-black text-blue-950 tracking-tighter font-mono">{paymentInfo.jazzcash}</span>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleCopy(paymentInfo.jazzcash, 'jazzcash')}
-                                                                    className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'jazzcash' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
-                                                                >
-                                                                    {copiedField === 'jazzcash' ? 'Copied!' : 'Copy'}
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                <div className="space-y-2">
-                                                    <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Name</span>
-                                                    <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
-                                                        <span className="flex-1 text-lg font-black text-blue-950 uppercase tracking-widest">{paymentInfo.account_name || 'Rashed Ali'}</span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleCopy(paymentInfo.account_name || 'Rashed Ali', 'title')}
-                                                            className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'title' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
-                                                        >
-                                                            {copiedField === 'title' ? 'Copied!' : 'Copy'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                                {paymentInfo.support_number && (
-                                                    <div className="pt-4 border-t border-blue-100 text-center">
-                                                        <p className="text-[10px] font-black text-blue-950/40 uppercase tracking-widest">
-                                                            Need help? Call: <a href={`tel:${paymentInfo.support_number}`} className="text-blue-600 hover:underline font-mono font-bold">{paymentInfo.support_number}</a>
-                                                        </p>
-                                                    </div>
-                                                )}
-                                            </div>
+                                            <PaymentAccountsCard
+                                                paymentInfo={paymentInfo}
+                                                selectedMethod={paymentMethod}
+                                                onSelectMethod={setPaymentMethod}
+                                                copiedField={copiedField}
+                                                onCopy={handleCopy}
+                                            />
 
                                             <div className="space-y-4">
                                                 <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900/30 ml-2">Upload Payment Proof</label>

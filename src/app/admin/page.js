@@ -2,6 +2,11 @@
 import { useUser } from '@/hooks/useUser';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+    DEFAULT_COIN_PACKS,
+    DEFAULT_PRICING_CONFIG,
+    DEFAULT_PAYMENT_METHODS
+} from '@/lib/pricing';
 
 export default function AdminDashboard() {
     const { user, isLoading, refreshUser } = useUser();
@@ -219,6 +224,13 @@ export default function AdminDashboard() {
             if (data.success) {
                 const settingsObj = { security_whitelist: [] };
                 data.settings.forEach(s => settingsObj[s.key] = s.value);
+                settingsObj.pricing = {
+                    ...DEFAULT_PRICING_CONFIG,
+                    ...(settingsObj.pricing || {})
+                };
+                settingsObj.payment_methods = settingsObj.payment_methods
+                    ? { ...settingsObj.payment_methods }
+                    : { ...DEFAULT_PAYMENT_METHODS };
                 setSettings(settingsObj);
             }
         } catch (e) {
@@ -433,6 +445,8 @@ export default function AdminDashboard() {
             if (data.success) {
                 showToast(`Setting "${key}" updated`);
                 fetchSettings();
+            } else {
+                showToast(data.error || "Failed to update setting", 'error');
             }
         } catch (e) {
             showToast("Failed to update setting", 'error');
@@ -2021,6 +2035,8 @@ export default function AdminDashboard() {
                                     ))}
                                 </div>
                             )}
+                        </>
+                    )}
 
                             {/* Analytics View */}
                             {activeTab === 'analytics' && growthStats && (
@@ -2320,27 +2336,78 @@ export default function AdminDashboard() {
                                         <div className="relative z-10 flex items-center gap-6">
                                             <div className="w-16 h-16 bg-green-600 shadow-xl shadow-green-600/20 text-white rounded-[1.5rem] flex items-center justify-center text-2xl group-hover:rotate-12 transition-transform duration-500">💎</div>
                                             <div className="space-y-1">
-                                                <h3 className="text-base font-black text-blue-950 uppercase tracking-widest">Revenue Config</h3>
-                                                <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em]">Real-time package valuation</p>
+                                                <h3 className="text-base font-black text-blue-950 uppercase tracking-widest">Coin Pack Pricing</h3>
+                                                <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em]">Live prices for Pricing &amp; Dashboard packs (PKR)</p>
                                             </div>
                                         </div>
 
                                         <div className="relative z-10 space-y-8">
-                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                                                {['starter', 'pro', 'premium'].map(pkg => (
-                                                    <div key={pkg} className="group/input p-4 bg-gray-50/50 border border-gray-100 rounded-[2rem] hover:bg-white hover:border-green-500/20 transition-all">
-                                                        <label className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.2em] ml-4 mb-2 block">{pkg}</label>
-                                                        <div className="flex items-center">
-                                                            <span className="text-lg font-black text-blue-950/20 ml-4 mr-2">Rs</span>
-                                                            <input
-                                                                type="number"
-                                                                className="w-full bg-transparent p-2 md:p-4 font-black text-2xl text-blue-950 outline-none"
-                                                                value={settings.pricing?.[pkg] || ''}
-                                                                onChange={(e) => setSettings({ ...settings, pricing: { ...settings.pricing, [pkg]: parseInt(e.target.value) || 0 } })}
-                                                            />
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                                {DEFAULT_COIN_PACKS.map(pack => {
+                                                    const currentVal = settings.pricing?.[pack.id];
+                                                    const currentPrice = typeof currentVal === 'number'
+                                                        ? currentVal
+                                                        : (currentVal?.price ?? pack.price);
+                                                    const currentOrig = typeof currentVal === 'object' && currentVal !== null
+                                                        ? (currentVal.originalPrice ?? '')
+                                                        : (pack.originalPrice || '');
+
+                                                    return (
+                                                        <div key={pack.id} className="group/input p-5 bg-gray-50/50 border border-gray-100 rounded-[2rem] hover:bg-white hover:border-green-500/20 transition-all space-y-4">
+                                                            <div className="flex items-center justify-between px-2">
+                                                                <span className="text-[11px] font-black text-blue-950 uppercase tracking-widest">{pack.icon} {pack.name}</span>
+                                                                <span className="px-2.5 py-1 bg-green-50 text-green-700 rounded-full text-[9px] font-black uppercase tracking-widest">{pack.coins} Coins</span>
+                                                            </div>
+                                                            <div className="grid grid-cols-2 gap-3">
+                                                                <div>
+                                                                    <label className="text-[9px] font-black text-blue-900/35 uppercase tracking-widest ml-2 block mb-1">Sale Price (Rs)</label>
+                                                                    <div className="flex items-center bg-white rounded-2xl border border-gray-100 px-3">
+                                                                        <span className="text-xs font-black text-blue-950/30 mr-1">Rs</span>
+                                                                        <input
+                                                                            type="number"
+                                                                            min="1"
+                                                                            className="w-full bg-transparent py-2.5 font-black text-xl text-blue-950 outline-none"
+                                                                            value={currentPrice}
+                                                                            onChange={(e) => setSettings({
+                                                                                ...settings,
+                                                                                pricing: {
+                                                                                    ...settings.pricing,
+                                                                                    [pack.id]: {
+                                                                                        price: parseInt(e.target.value, 10) || 0,
+                                                                                        originalPrice: Number(currentOrig) || 0
+                                                                                    }
+                                                                                }
+                                                                            })}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                                <div>
+                                                                    <label className="text-[9px] font-black text-blue-900/35 uppercase tracking-widest ml-2 block mb-1">Cut Price (Optional)</label>
+                                                                    <div className="flex items-center bg-white rounded-2xl border border-gray-100 px-3">
+                                                                        <span className="text-xs font-black text-blue-950/30 mr-1">Rs</span>
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            placeholder="0"
+                                                                            className="w-full bg-transparent py-2.5 font-black text-xl text-blue-950/60 outline-none"
+                                                                            value={currentOrig}
+                                                                            onChange={(e) => setSettings({
+                                                                                ...settings,
+                                                                                pricing: {
+                                                                                    ...settings.pricing,
+                                                                                    [pack.id]: {
+                                                                                        price: Number(currentPrice) || pack.price,
+                                                                                        originalPrice: parseInt(e.target.value, 10) || 0
+                                                                                    }
+                                                                                }
+                                                                            })}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                ))}
+                                                    );
+                                                })}
                                             </div>
                                             <div className="flex justify-end">
                                                 <button
@@ -2348,7 +2415,7 @@ export default function AdminDashboard() {
                                                     disabled={savingSettings}
                                                     className="w-full sm:w-auto px-12 py-5 bg-green-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:bg-green-700 hover:shadow-2xl hover:shadow-green-600/40 transition-all disabled:opacity-50 active:scale-95"
                                                 >
-                                                    {savingSettings ? 'Syncing...' : 'Update Valuation'}
+                                                    {savingSettings ? 'Syncing...' : 'Update Pricing'}
                                                 </button>
                                             </div>
                                         </div>
@@ -2477,7 +2544,12 @@ export default function AdminDashboard() {
 
                                             <div className="flex justify-end">
                                                 <button
-                                                    onClick={() => updateSetting('payment_methods', settings.payment_methods)}
+                                                    onClick={() => updateSetting('payment_methods', {
+                                                        easypaisa: (settings.payment_methods?.easypaisa || '').trim(),
+                                                        jazzcash: (settings.payment_methods?.jazzcash || '').trim(),
+                                                        account_name: (settings.payment_methods?.account_name || '').trim(),
+                                                        support_number: (settings.payment_methods?.support_number || '').trim()
+                                                    })}
                                                     disabled={savingSettings}
                                                     className="w-full sm:w-auto px-12 py-5 bg-gradient-to-r from-purple-600 to-orange-500 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:from-purple-700 hover:to-orange-600 hover:shadow-2xl hover:shadow-purple-600/40 transition-all disabled:opacity-50 active:scale-95"
                                                 >
@@ -2488,8 +2560,6 @@ export default function AdminDashboard() {
                                     </div>
                                 </div>
                             )}
-                        </>
-                    )}
                 </div>
 
                 {/* Pagination Controls */}

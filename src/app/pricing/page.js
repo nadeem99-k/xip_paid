@@ -3,6 +3,13 @@
 import { useUser } from '@/hooks/useUser';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import PaymentAccountsCard from '@/components/PaymentAccountsCard';
+import {
+    DEFAULT_COIN_PACKS,
+    DEFAULT_PAYMENT_METHODS,
+    mergeCoinPacksWithSettings,
+    mergePaymentMethodsWithSettings
+} from '@/lib/pricing';
 
 export default function PricingPage() {
     const { user } = useUser();
@@ -19,16 +26,26 @@ export default function PricingPage() {
     const [promoError, setPromoError] = useState('');
 
     const [timeLeft, setTimeLeft] = useState({ h: 2, m: 45, s: 12 });
-    const [paymentInfo, setPaymentInfo] = useState({ easypaisa: '', jazzcash: '', account_name: '', support_number: '' });
+    const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
+    const [paymentInfo, setPaymentInfo] = useState(DEFAULT_PAYMENT_METHODS);
+    const [paymentMethod, setPaymentMethod] = useState('easypaisa');
 
     useEffect(() => {
         fetch('/api/settings')
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
+                    const pr = data.settings.find(s => s.key === 'pricing');
+                    if (pr?.value) {
+                        setCoinPacks(mergeCoinPacksWithSettings(pr.value));
+                    }
                     const pm = data.settings.find(s => s.key === 'payment_methods');
                     if (pm?.value) {
-                        setPaymentInfo(pm.value);
+                        const merged = mergePaymentMethodsWithSettings(pm.value);
+                        setPaymentInfo(merged);
+                        if (!merged.easypaisa && merged.jazzcash) {
+                            setPaymentMethod('jazzcash');
+                        }
                     }
                 }
             })
@@ -52,48 +69,6 @@ export default function PricingPage() {
         setCopiedField(field);
         setTimeout(() => setCopiedField(null), 2000);
     };
-
-    const COIN_PACKS = [
-        {
-            id: '3_coins',
-            name: 'Starter Pack',
-            coins: 3,
-            price: 50,
-            icon: '🪙',
-            description: 'Perfect for a quick test.',
-            features: ['3 Coins (No Daily Limit)', 'High Quality 8K Photos', 'Fast Processing', 'Permanent Access']
-        },
-        {
-            id: '9_coins',
-            name: 'Pro Pack',
-            coins: 9,
-            price: 100,
-            originalPrice: 150,
-            icon: '💎',
-            description: 'Most popular for regular users.',
-            features: ['9 Premium Coins (No Limit)', 'Advanced AI Access', 'Faster Generation', 'Multi-Device Support']
-        },
-        {
-            id: '25_coins',
-            name: 'Elite Pack',
-            coins: 25,
-            price: 250,
-            originalPrice: 350,
-            icon: '🚀',
-            description: 'Best value for power users.',
-            features: ['25 Elite Coins (No Limit)', 'Priority AI Access', 'Ultra-Fast Generation', 'Lifetime History']
-        },
-        {
-            id: '100_coins',
-            name: 'Master Pack',
-            coins: 100,
-            price: 500,
-            originalPrice: 800,
-            icon: '👑',
-            description: 'Ultimate power for professionals.',
-            features: ['100 Ultra Coins (No Limit)', 'Unlimited Speed', 'Priority Support', 'Lifetime History']
-        },
-    ];
 
     // Compute final price after promo discount
     const getDiscountedPrice = (originalPrice) => {
@@ -131,7 +106,7 @@ export default function PricingPage() {
 
     const handlePaymentUpload = async (e) => {
         e.preventDefault();
-        const pack = COIN_PACKS.find(p => p.id === selectedPackage);
+        const pack = coinPacks.find(p => p.id === selectedPackage);
         if (!paymentProof || !pack) return;
 
         const finalPrice = getDiscountedPrice(pack.price);
@@ -140,7 +115,7 @@ export default function PricingPage() {
         const formData = new FormData();
         formData.append('proof', paymentProof);
         formData.append('amount', finalPrice);
-        formData.append('method', 'easypaisa');
+        formData.append('method', paymentMethod);
         formData.append('package', `${pack.coins} Coins`);
         if (promoData) {
             formData.append('promo_code', promoData.code);
@@ -173,7 +148,7 @@ export default function PricingPage() {
         }
     };
 
-    const selectedPack = COIN_PACKS.find(p => p.id === selectedPackage);
+    const selectedPack = coinPacks.find(p => p.id === selectedPackage);
     const finalPrice = selectedPack ? getDiscountedPrice(selectedPack.price) : 0;
 
     return (
@@ -229,7 +204,7 @@ export default function PricingPage() {
 
                 {!selectedPackage ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8 max-w-6xl mx-auto">
-                        {COIN_PACKS.map((pack) => (
+                        {coinPacks.map((pack) => (
                             <div
                                 key={pack.id}
                                 onClick={() => setSelectedPackage(pack.id)}
@@ -280,67 +255,19 @@ export default function PricingPage() {
 
                         <div className="space-y-4 text-center">
                             <h2 className="text-4xl font-black text-blue-950 tracking-tighter">Complete <span className="text-blue-600">Payment</span></h2>
-                            <p className="text-blue-950/40 text-[10px] font-black uppercase tracking-widest">Send payment via EasyPaisa{paymentInfo.jazzcash ? ' or JazzCash' : ''} to get your coins.</p>
+                            <p className="text-blue-950/40 text-[10px] font-black uppercase tracking-widest">
+                                Send payment via {paymentInfo.easypaisa && paymentInfo.jazzcash ? 'EasyPaisa or JazzCash' : paymentInfo.jazzcash ? 'JazzCash' : 'EasyPaisa'} to get your coins.
+                            </p>
                         </div>
 
                         {/* Payment Info */}
-                        <div className="bg-blue-50/50 p-8 rounded-[2.5rem] border border-blue-50 space-y-6">
-                            <div className="flex justify-between items-center">
-                                <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em]">Payment Method</span>
-                                <span className="px-3 py-1 bg-green-50 text-green-600 border border-green-100 rounded-full text-[9px] font-black uppercase tracking-widest">EasyPaisa</span>
-                            </div>
-
-                            <div className="space-y-2 border-b border-blue-100 pb-6">
-                                <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Number</span>
-                                <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
-                                    <span className="flex-1 text-2xl md:text-3xl font-black text-blue-950 tracking-tighter font-mono">{paymentInfo.easypaisa || '03422168420'}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleCopy(paymentInfo.easypaisa || '03422168420', 'easypaisa')}
-                                        className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'easypaisa' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
-                                    >
-                                        {copiedField === 'easypaisa' ? 'Copied!' : 'Copy'}
-                                    </button>
-                                </div>
-                            </div>
-
-                            {paymentInfo.jazzcash && (
-                                <div className="space-y-6">
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em]">Payment Method</span>
-                                        <span className="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-full text-[9px] font-black uppercase tracking-widest">JazzCash</span>
-                                    </div>
-
-                                    <div className="space-y-2 border-b border-blue-100 pb-6">
-                                        <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Number</span>
-                                        <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
-                                            <span className="flex-1 text-2xl md:text-3xl font-black text-blue-950 tracking-tighter font-mono">{paymentInfo.jazzcash}</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleCopy(paymentInfo.jazzcash, 'jazzcash')}
-                                                className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'jazzcash' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
-                                            >
-                                                {copiedField === 'jazzcash' ? 'Copied!' : 'Copy'}
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="space-y-2">
-                                <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Name</span>
-                                <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
-                                    <span className="flex-1 text-lg font-black text-blue-950 uppercase tracking-widest">{paymentInfo.account_name || 'Rashed Ali'}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleCopy(paymentInfo.account_name || 'Rashed Ali', 'title')}
-                                        className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'title' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
-                                    >
-                                        {copiedField === 'title' ? 'Copied!' : 'Copy'}
-                                    </button>
-                                </div>
-                            </div>
-
+                        <PaymentAccountsCard
+                            paymentInfo={paymentInfo}
+                            selectedMethod={paymentMethod}
+                            onSelectMethod={setPaymentMethod}
+                            copiedField={copiedField}
+                            onCopy={handleCopy}
+                        >
                             {/* Price Section */}
                             <div className="pt-6 border-t border-blue-100 space-y-3">
                                 <div className="flex justify-between items-center">
@@ -367,15 +294,7 @@ export default function PricingPage() {
                                     </div>
                                 </div>
                             </div>
-
-                            {paymentInfo.support_number && (
-                                <div className="pt-4 border-t border-blue-100 text-center">
-                                    <p className="text-[10px] font-black text-blue-950/40 uppercase tracking-widest">
-                                        Need help? Call: <a href={`tel:${paymentInfo.support_number}`} className="text-blue-600 hover:underline font-mono font-bold">{paymentInfo.support_number}</a>
-                                    </p>
-                                </div>
-                            )}
-                        </div>
+                        </PaymentAccountsCard>
 
                         {/* Promo Code Section */}
                         <div className="space-y-3">
