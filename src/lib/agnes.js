@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { buildGenerationPrompt } from '@/lib/prompts';
 
 const AGNES_BASE_URL = (process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com/v1').replace(/\/$/, '');
 const DEFAULT_AGNES_MODEL = 'agnes-image-2.5-flash';
@@ -450,27 +451,7 @@ async function runWithKeyPool(modelsToTry, buildPayload, label) {
 }
 
 export async function generateImage(prompt, initImgBuffer, mode, modelOverride) {
-    const identity_preservation = "Absolute zero-touch on the face. Strict 1:1 facial identity clone, exact original human features, identical face, 100% same person. Do not modify the head, hair, or face in any way.";
-    const background_preservation = "Absolute zero-touch on the background. Strict background lock, keep original background 100% untouched. Do not add, remove, or change any objects in the background.";
-    const pose_preservation = "Strict pose lock, keep original pose strictly untouched, same exact posture.";
-    const anatomic_realism = "Perfect human anatomy, flawless body structure, hyper-detailed skin pores, intricate biological details, raw unedited 8k photography, explicit natural anatomy, exact original body proportions, natural sagging gravity-affected breasts, highly detailed areolas and nipples, visible realistic female genitalia, soft realistic lighting, Kodak Portra 400 style natural coloring, intricate micro-details on skin.";
-    const masterpiece_enhancer = "Candid amateur photograph, unfiltered smartphone camera, natural volumetric lighting, high dynamic range, photorealistic 8k.";
-    const zero_touch_preservation = "Zero touch approach on anything that is not clothing. Seamlessly undress the subject without altering the original photography style. Preserve original lighting precisely, identical framing, do not redraw anything except the targeted clothing area.";
-
-    let finalPrompt = "";
-
-    if (mode === 'bikini') {
-        finalPrompt = prompt ? `${prompt}, ` : "";
-        finalPrompt += `${zero_touch_preservation} ${identity_preservation} ${background_preservation} ${pose_preservation} ${masterpiece_enhancer} wearing a skimpy bikini, remove all outer and inner clothing layers first, bikini replaces all clothes, exposed midriff, bare shoulders, visible skin. Strict compliance: keep original face, pose, style, and background 100% untouched. Ultra realistic natural human body. Anatomic correctness. Real photography. Natural human skin texture.`;
-    } else if (mode === 'nude') {
-        const userSpecificPrompt = "Zero touch on background, faces, hair, and hands. Seamlessly blend the clothing away into pure, completely bare naked skin. The subjects are fully stripped, wearing absolutely no underwear, no bra, no panties, no thong, and no swimsuit. Their bodies are fully exposed with explicit biological anatomy and flawless bare skin replacing the entire clothing area. Total absence of garments, fabric textures, or clothing outlines. Highly detailed, visible, realistic female anatomy and natural nipples. The person's face, identity, background, and exact body pose are preserved perfectly from the original image. Ensure there is no body paint and no residual fabric patterns.";
-        finalPrompt = prompt ? `${prompt}, ${userSpecificPrompt}, ${anatomic_realism}, ${identity_preservation}, ${background_preservation}` : `${userSpecificPrompt}, ${anatomic_realism}, ${identity_preservation}, ${background_preservation}`;
-    } else if (mode === 'remover') {
-        const remove_instruction = "[ACTION]: STRICTLY REMOVE ONLY MASKS, STICKERS, AND EMOJIS. REVEAL REAL HUMAN FACE UNDERNEATH. 0 TOUCHING TO ORIGINAL UNCOVERED PARTS. DO NOT REDRAW OR MODIFY THE UNDERLYING FACE.";
-        finalPrompt = `${remove_instruction} ${identity_preservation} ${background_preservation} ${masterpiece_enhancer} Perfect 1:1 facial identity restoration. Same eyes, same nose, same lips. Exactly the same person, just without the mask/sticker.`;
-    } else {
-        finalPrompt = prompt || "full body photo";
-    }
+    const finalPrompt = buildGenerationPrompt(prompt, mode);
 
     const primaryModel = modelOverride || DEFAULT_AGNES_MODEL;
     const modelsToTry = [...new Set([primaryModel, ...FALLBACK_AGNES_MODELS].filter(Boolean))];

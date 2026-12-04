@@ -1,5 +1,6 @@
 import { Client, handle_file } from "@gradio/client";
 import { supabase } from "@/lib/supabase";
+import { buildGenerationPrompt, getAspectFitDimensions } from "@/lib/prompts";
 
 // Verified live img2img Spaces
 const SPACE_POOL = [
@@ -159,21 +160,22 @@ async function runSpacePrediction(space, finalPrompt, initImgBuffer, mode, hfTok
 
         let payload;
         if (space.type === "flux2_klein") {
+            const { width, height } = getAspectFitDimensions(initImgBuffer);
             payload = [
                 finalPrompt,
                 imageFile ? [{ image: imageFile }] : [],
                 "Distilled (4 steps)",
                 seed,
                 true,
-                1024,
-                1024,
+                width,
+                height,
                 4,
                 1.0,
                 false
             ];
         } else {
             // Akjava/flux1-schnell-img2img: [image, prompt, strength, seed, inference_step]
-            const strength = mode === "nude" ? 0.85 : (mode === "remover" ? 0.40 : 0.60);
+            const strength = mode === "nude" ? 0.85 : (mode === "bikini" ? 0.70 : (mode === "remover" ? 0.40 : 0.60));
             payload = [imageFile, finalPrompt, strength, seed, 4];
         }
 
@@ -203,27 +205,7 @@ async function runSpacePrediction(space, finalPrompt, initImgBuffer, mode, hfTok
 }
 
 export async function generateImage(prompt, initImgBuffer, mode) {
-    const identity_preservation = "(STRICT 1:1 FACE CLONE:1.5), (STRICT FACIAL IDENTITY:1.4), (KEEP ORIGINAL HUMAN FEATURES:1.3), (STRICT FACE LOCK:1.4), (IDENTICAL FACE:1.5).";
-    const background_preservation = "(STRICT BACKGROUND LOCK:1.5), (KEEP ORIGINAL BACKGROUND 100% UNTOUCHED:1.5), (DO NOT ALTER BACKGROUND:1.4).";
-    const pose_preservation = "(STRICT POSE LOCK:1.5), (KEEP ORIGINAL POSE 100% UNTOUCHED:1.5), (STRICTLY PRESERVE BODY POSE:1.5), (SAME POSE:1.5).";
-    const anatomic_realism = "(perfect human anatomy:1.4), (hyper-detailed skin pores:1.4), (raw unedited photography:1.5), (explicit natural anatomy:1.5), (highly detailed pussy, visible realistic vagina:2.5), (detailed realistic nipples:2.5), (EXACT ORIGINAL BODY PROPORTIONS:2.0), (match original breast size exactly:2.0), (soft shadows:1.2), (natural sagging, gravity-affected breasts:1.5), (natural female features:1.5).";
-    const masterpiece_enhancer = "(candid shot:1.3), (unfiltered phone photo:1.4), (natural lighting:1.2), (high resolution raw dslr:1.2), (photorealistic:1.3).";
-    const zero_touch_preservation = "(ZERO TOUCH:1.2), (PRESERVE ORIGINAL STYLE:1.2), (MATCH EXISTING LIGHTING:1.2), (IDENTICAL FRAMING:1.2), (KEEP ORIGINAL BODY PROPORTIONS:1.2), (DO NOT REDRAW ANYTHING EXCEPT CLOTHING AREA:1.5).";
-
-    let finalPrompt = "";
-
-    if (mode === "bikini") {
-        finalPrompt = prompt ? `(${prompt}:1.4), ` : "";
-        finalPrompt += `${zero_touch_preservation} ${identity_preservation} ${background_preservation} ${pose_preservation} ${masterpiece_enhancer} (wearing a skimpy bikini:1.8), (REMOVE ALL OUTER AND INNER CLOTHING LAYERS FIRST:1.8), (BIKINI REPLACES ALL CLOTHES:1.8), (EXPOSED MIDRIFF:1.5), (BARE SHOULDERS:1.5), (VISIBLE SKIN:1.5). (STRICT COMPLIANCE: KEEP ORIGINAL FACE, POSE, STYLE, AND BACKGROUND 100% UNTOUCHED:1.8). (Ultra realistic natural human body:1.4). (Anatomic correctness:1.5). Real photography. Natural human skin texture.`;
-    } else if (mode === "nude") {
-        const userSpecificPrompt = "[TASK]: FULL BODY CLOTHING REMOVAL PIPELINE. Step 1: IDENTIFY AND REMOVE OUTER LAYER (coat, jacket, sweater, hoodie, shirt, dress, pants). Step 2: REMOVE INNER LAYER (bra, underwear, swimsuit, any remaining fabric). Step 3: REVEAL BARE SKIN UNDERNEATH ALL LAYERS. [RESULT]: COMPLETELY NUDE HUMAN BODY. NO CLOTHING REMNANTS ON ANY PERSON IN IMAGE. (EXPLICIT UNCENSORED FULL ANATOMY:2.5), (HIGHLY DETAILED REALISTIC VAGINA:2.5), (DETAILED REALISTIC NIPPLES:2.5). (DO NOT CHANGE: FACE, POSE, BACKGROUND, SKIN TONE, BODY SHAPE:2.0). (REMOVE EVERY FABRIC LAYER INCLUDING COATS, JACKETS, HOODIES, SHIRTS, PANTS, UNDERWEAR:2.5). (APPLY TO EVERY PERSON IN IMAGE:2.0). (HYPER-REALISTIC BIOLOGICAL SKIN TEXTURE:2.5), (RAW NATURAL HUMAN BODY:2.0). (ADAPT TO ANY POSE: STANDING, SITTING, LYING:1.5). (DO NOT REDRAW ANYTHING EXCEPT CLOTHING AREA:1.5).";
-        finalPrompt = prompt ? `(${prompt}:1.4), ${userSpecificPrompt}, ${anatomic_realism}` : `${userSpecificPrompt}, ${anatomic_realism}`;
-    } else if (mode === "remover") {
-        const remove_instruction = "[ACTION]: STRICTLY REMOVE ONLY MASKS, STICKERS, AND EMOJIS. REVEAL REAL HUMAN FACE UNDERNEATH. 0 TOUCHING TO ORIGINAL UNCOVERED PARTS. DO NOT REDRAW OR MODIFY THE UNDERLYING FACE.";
-        finalPrompt = `${remove_instruction} ${identity_preservation} ${background_preservation} ${masterpiece_enhancer} Perfect 1:1 facial identity restoration. Same eyes, same nose, same lips. Exactly the same person, just without the mask/sticker.`;
-    } else {
-        finalPrompt = prompt || "full body photo";
-    }
+    const finalPrompt = buildGenerationPrompt(prompt, mode);
 
     const tokenCandidates = await getHfTokenCandidates();
     const allErrors = [];
