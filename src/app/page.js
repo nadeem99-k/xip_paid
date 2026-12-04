@@ -1,334 +1,757 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useUser } from "@/hooks/useUser";
-import { useRouter } from 'next/navigation';
+import { DEFAULT_COIN_PACKS, mergeCoinPacksWithSettings } from '@/lib/pricing';
 
 const slides = [
   {
     image: "/images/slider-1.png",
-    title: "Amazing AI Photos",
-    subtitle: "Real photos created by AI",
-    tag: "Smart AI"
+    titleTop: "Amazing",
+    titleAccent: "AI Photos",
+    subtitle: "Photorealistic edits with exact face, pose, and background preservation.",
+    tag: "Smart AI Studio"
   },
   {
     image: "/images/slider-2.png",
-    title: "Beautiful Designs",
-    subtitle: "Keep your look exactly the same",
-    tag: "Best Quality"
+    titleTop: "Natural",
+    titleAccent: "Style Control",
+    subtitle: "Seamless outfit, swimwear, and identity edits ready in seconds.",
+    tag: "True Identity Lock"
   },
   {
     image: "/images/slider-3.png",
-    title: "Super Clear",
-    subtitle: "High Quality 8K Photos",
-    tag: "Ultra HD"
+    titleTop: "Crystal",
+    titleAccent: "8K Clarity",
+    subtitle: "High-definition aspect-ratio-true output powered by next-gen models.",
+    tag: "Ultra HD Output"
   }
 ];
 
-export default function Home() {
-  const { user, isLoading } = useUser();
-  const router = useRouter();
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [recentImages, setRecentImages] = useState([]);
+const studioModes = [
+  {
+    id: "bikini",
+    icon: "👙",
+    title: "Bikini Mode",
+    cost: "2 Coins",
+    badge: "Popular",
+    image: "/images/slider-2.png",
+    desc: "Clean two-piece swimwear styling while keeping face, pose, lighting, and background untouched.",
+    highlights: ["Two-piece swimwear coverage", "1:1 Face & hair lock", "Original background kept"]
+  },
+  {
+    id: "nude",
+    icon: "🔞",
+    title: "Nude Mode",
+    cost: "6 Coins",
+    badge: "Pro",
+    image: "/images/slider-1.png",
+    desc: "Full-body transformation matching natural proportions, realistic skin texture, and soft lighting.",
+    highlights: ["Natural body proportions", "Seamless shadow blending", "Zero pose distortion"]
+  },
+  {
+    id: "remover",
+    icon: "🧼",
+    title: "Mask Remover",
+    cost: "2 Coins",
+    badge: "Clean",
+    image: "/images/slider-3.png",
+    desc: "Restore covered faces cleanly by removing masks, stickers, or emoji overlays in one click.",
+    highlights: ["Natural facial restoration", "Matches eyes & skin tone", "Clothing & scene untouched"]
+  },
+  {
+    id: "faceswap",
+    icon: "🔄",
+    title: "Face Swap",
+    cost: "2 Coins",
+    badge: "1:1 Match",
+    image: "/examples/result_swap.png",
+    desc: "Transfer any source face onto a target scene with seamless skin tone, angle, and lighting.",
+    highlights: ["Exact facial identity clone", "Matches target lighting", "Works on portrait & full body"]
+  }
+];
+
+const faqs = [
+  {
+    q: "How can I earn free coins?",
+    a: "Every user can claim 1 free coin every 24 hours from the Dashboard. You also earn +6 coins immediately every time a friend signs up using your personal invite link."
+  },
+  {
+    q: "Are my uploaded and generated photos private?",
+    a: "Yes. Your photos are never displayed in any public gallery or landing page feed. Only you can view and download your creations inside your private Dashboard history."
+  },
+  {
+    q: "How do EasyPaisa and JazzCash payments work?",
+    a: "Pick any coin pack on the Pricing or Buy Coins tab, send the amount to the active EasyPaisa or JazzCash account, and upload your payment screenshot. Once approved, coins are added instantly."
+  },
+  {
+    q: "Does Bikini Mode keep the original face and background?",
+    a: "Yes. Our prompt pipeline strictly locks facial features, hair, body proportions, pose, lighting, and background while replacing only the clothing with a well-fitted two-piece bikini."
+  }
+];
+
+function Reveal({ children, className = "", delay = 0 }) {
+  const ref = useRef(null);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    fetch('/api/public/recent')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setRecentImages(data.images);
-      })
-      .catch(err => console.error("Gallery fetch failed:", err));
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true);
+          observer.unobserve(el);
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % slides.length);
-    }, 5000);
+  return (
+    <div
+      ref={ref}
+      style={{ transitionDelay: `${delay}ms` }}
+      className={`transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
 
-    // Capture referral code if present
+export default function Home() {
+  const { user, isLoading } = useUser();
+  const [currentSlide, setCurrentSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [activeModeId, setActiveModeId] = useState("bikini");
+  const [openFaq, setOpenFaq] = useState(0);
+  const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get('ref');
     if (ref) {
-      console.log('Capturing referral code:', ref);
-      // Store in cookie for 30 days
       document.cookie = `referral_code=${ref}; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax`;
     }
 
-    return () => clearInterval(timer);
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          const pr = data.settings.find(s => s.key === 'pricing');
+          if (pr?.value) setCoinPacks(mergeCoinPacksWithSettings(pr.value));
+        }
+      })
+      .catch(() => {});
   }, []);
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <div className="w-12 h-12 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin"></div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (isPaused) return;
+    const timer = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % slides.length);
+    }, 5500);
+    return () => clearInterval(timer);
+  }, [isPaused]);
+
+  const activeSlide = slides[currentSlide];
+  const activeMode = studioModes.find((m) => m.id === activeModeId) || studioModes[0];
+  const primaryHref = !isLoading && user ? "/dashboard" : "/signup";
 
   return (
-    <div className="flex flex-col items-center bg-white min-h-screen">
-      {/* Hero Section with Slider */}
-      <section className="w-full h-[90vh] md:h-screen relative overflow-hidden bg-white">
-        {/* Background Images Layer */}
+    <div className="flex flex-col items-center bg-white min-h-screen overflow-x-hidden">
+      {/* Hero Section */}
+      <section
+        className="w-full min-h-[90vh] md:min-h-screen relative overflow-hidden bg-white flex items-center pt-24 pb-24"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+      >
+        {/* Smooth Cross-fade Backdrop */}
         <div className="absolute inset-0 z-0">
           {slides.map((slide, index) => (
             <div
-              key={index}
-              className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${index === currentSlide ? "opacity-100" : "opacity-0"
-                }`}
+              key={slide.image}
+              className={`absolute inset-0 transition-opacity duration-1000 ease-out will-change-[opacity] ${
+                index === currentSlide ? "opacity-100" : "opacity-0"
+              }`}
             >
-              <div className="absolute inset-0 bg-blue-900/10 pointer-events-none z-10"></div>
               <img
                 src={slide.image}
-                alt={slide.title}
-                className="w-full h-full object-cover scale-105 animate-slow-zoom"
+                alt={`${slide.titleTop} ${slide.titleAccent}`}
+                className={`w-full h-full object-cover transition-transform duration-[6500ms] ease-out ${
+                  index === currentSlide ? "scale-105" : "scale-100"
+                }`}
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-white/10 to-white pointer-events-none z-20"></div>
+              <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-white/60 to-white pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-r from-white/85 via-white/45 to-transparent pointer-events-none" />
             </div>
           ))}
         </div>
 
-        {/* Persistent Content Layer */}
-        <div className="relative h-full flex flex-col items-center justify-center text-center z-50 px-6 pointer-events-none" >
-          <div key={currentSlide} className="animate-fade-in-up flex flex-col items-center pointer-events-auto">
-            <div className="inline-flex items-center gap-3 px-4 py-1.5 bg-blue-600/90 backdrop-blur-xl text-white text-[10px] font-black tracking-[0.4em] uppercase rounded-full mb-6 md:mb-8 border border-white/20 shadow-2xl">
-              <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
-              {slides[currentSlide].tag}
+        {/* Split Hero Content */}
+        <div className="relative z-20 max-w-7xl mx-auto w-full px-6 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="lg:col-span-7 text-center lg:text-left flex flex-col items-center lg:items-start animate-fade-in-up">
+            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 bg-blue-600/95 backdrop-blur-md text-white text-[10px] font-black tracking-[0.28em] uppercase rounded-full mb-6 border border-white/30 shadow-lg shadow-blue-600/20">
+              <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
+              <span>{activeSlide.tag}</span>
             </div>
-            <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-black tracking-tighter text-blue-950 mb-4 md:mb-6 drop-shadow-sm leading-tight px-4">
-              {slides[currentSlide].title.split(' ')[0]} <br />
-              <span className="text-blue-600 italic font-light">{slides[currentSlide].title.substring(slides[currentSlide].title.indexOf(' ') + 1)}</span>
+
+            <h1 className="text-5xl sm:text-7xl md:text-8xl font-black tracking-tighter text-blue-950 mb-5 leading-[0.95] drop-shadow-sm">
+              {activeSlide.titleTop} <br />
+              <span className="text-gradient italic font-semibold">{activeSlide.titleAccent}</span>
             </h1>
-            <p className="text-lg md:text-2xl text-blue-900/70 font-medium tracking-tight max-w-2xl mb-8 md:mb-12">
-              {slides[currentSlide].subtitle} <br />
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-600 bg-blue-50 px-3 py-1 rounded-full mt-4 inline-block">1 Free Generation Daily</span>
+
+            <p className="text-base sm:text-lg md:text-xl text-blue-950/75 font-medium tracking-tight max-w-xl mb-6 leading-relaxed">
+              {activeSlide.subtitle}
             </p>
 
-            <div className="flex flex-col sm:flex-row gap-4 md:gap-6 w-full sm:w-auto">
-              {user ? (
-                <Link href="/dashboard" className="px-10 md:px-12 py-4 md:py-5 bg-blue-600 text-white rounded-2xl text-lg font-bold hover:bg-blue-700 transition-all shadow-[0_20px_40px_rgba(37,99,235,0.2)] hover:-translate-y-1 text-center group">
-                  Enter AI Studio <span className="inline-block transition-transform group-hover:translate-x-2">→</span>
-                </Link>
-              ) : (
-                <>
-                  <Link href="/signup" className="px-10 md:px-12 py-4 md:py-5 bg-blue-600 text-white rounded-2xl text-lg font-bold hover:bg-blue-700 transition-all shadow-[0_20px_40px_rgba(37,99,235,0.2)] hover:-translate-y-1 text-center group">
-                    Get Started Free <span className="inline-block transition-transform group-hover:translate-x-2">→</span>
-                  </Link>
-                  <Link href="/pricing" className="px-10 md:px-12 py-4 md:py-5 glass border border-blue-200 text-blue-950 rounded-2xl text-lg font-bold hover:bg-blue-50 transition-all text-center">
-                    View Premium Plans
-                  </Link>
-                </>
-              )}
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 mb-8">
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-blue-700 bg-blue-50/95 backdrop-blur-sm border border-blue-100 px-3.5 py-1.5 rounded-full">
+                🎁 1 Free Coin Every 24h
+              </span>
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-green-700 bg-green-50/95 backdrop-blur-sm border border-green-100 px-3.5 py-1.5 rounded-full">
+                🤝 +6 Coins Per Signup Invite
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3.5 w-full sm:w-auto">
+              <Link
+                href={primaryHref}
+                className="px-9 py-4 bg-blue-600 text-white rounded-2xl text-base font-bold hover:bg-blue-700 transition-all duration-300 shadow-[0_18px_36px_rgba(37,99,235,0.25)] hover:-translate-y-0.5 active:scale-[0.98] text-center group"
+              >
+                {!isLoading && user ? "Enter AI Studio" : "Get Started Free"}{" "}
+                <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">→</span>
+              </Link>
+              <Link
+                href="/pricing"
+                className="px-9 py-4 bg-white/90 backdrop-blur-md border border-blue-200 text-blue-950 rounded-2xl text-base font-bold hover:bg-blue-50 hover:border-blue-300 transition-all duration-300 hover:-translate-y-0.5 text-center"
+              >
+                View Coin Packs
+              </Link>
+            </div>
+          </div>
+
+          {/* Right Live Studio Preview Card */}
+          <div className="lg:col-span-5 hidden md:block">
+            <div className="bg-white/85 backdrop-blur-xl rounded-[2.5rem] p-4 border border-white shadow-2xl shadow-blue-950/10 space-y-4">
+              <div className="relative aspect-[4/3] rounded-[2rem] overflow-hidden bg-blue-50">
+                <img
+                  src={slides[currentSlide].image}
+                  alt="Studio Preview"
+                  className="w-full h-full object-cover transition-all duration-700 ease-out"
+                />
+                <div className="absolute top-3.5 left-3.5 px-3 py-1 bg-white/90 backdrop-blur-md rounded-full text-[9px] font-black uppercase tracking-widest text-blue-950 shadow-sm">
+                  🔒 Private Studio Engine
+                </div>
+                <div className="absolute bottom-3.5 inset-x-3.5 p-3.5 bg-white/90 backdrop-blur-md rounded-2xl border border-white flex items-center justify-between">
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-blue-500">Dual Engine Failover</p>
+                    <p className="text-xs font-black text-blue-950">Agnes 2.5 Flash + FLUX.2</p>
+                  </div>
+                  <span className="px-2.5 py-1 bg-green-50 text-green-700 rounded-lg text-[9px] font-black uppercase tracking-widest border border-green-100">
+                    Online
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 px-1">
+                {slides.map((s, idx) => (
+                  <button
+                    key={s.image}
+                    type="button"
+                    onClick={() => setCurrentSlide(idx)}
+                    className={`p-2.5 rounded-xl text-left border transition-all duration-300 ${
+                      idx === currentSlide
+                        ? "bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/20"
+                        : "bg-blue-50/60 text-blue-950 border-blue-100/60 hover:bg-blue-50"
+                    }`}
+                  >
+                    <p className={`text-[9px] font-black uppercase tracking-wider ${idx === currentSlide ? "text-blue-100" : "text-blue-500"}`}>
+                      0{idx + 1}
+                    </p>
+                    <p className="text-[11px] font-bold truncate mt-0.5">{s.tag}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Slider Indicators */}
-        < div className="absolute bottom-10 md:bottom-12 left-1/2 -translate-x-1/2 flex gap-3 z-40" >
-          {
-            slides.map((_, index) => (
-              <button
-                key={index}
-                onClick={() => setCurrentSlide(index)}
-                className={`h-1.5 rounded-full transition-all duration-500 ${index === currentSlide ? "w-10 md:w-12 bg-blue-600" : "w-3 bg-blue-200"
-                  }`}
-              />
-            ))
-          }
-        </div >
-      </section >
+        {/* Mobile Slider Indicators */}
+        <div className="md:hidden absolute bottom-14 left-1/2 -translate-x-1/2 flex gap-2.5 z-30">
+          {slides.map((slide, index) => (
+            <button
+              key={slide.image}
+              type="button"
+              aria-label={`Show slide ${index + 1}`}
+              onClick={() => setCurrentSlide(index)}
+              className={`h-2 rounded-full transition-all duration-500 ${
+                index === currentSlide ? "w-10 bg-blue-600 shadow-sm" : "w-2.5 bg-blue-200"
+              }`}
+            />
+          ))}
+        </div>
+      </section>
 
       {/* Trust Stats */}
-      < section className="w-full max-w-7xl mx-auto px-6 -mt-12 md:-mt-20 relative z-40" >
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-1 text-center glass rounded-[2rem] md:rounded-[2.5rem] p-2 md:p-4 border border-blue-100 shadow-2xl overflow-hidden">
-          <div className="p-6 md:p-8 border-r border-blue-50">
-            <div className="text-2xl md:text-4xl font-black text-blue-950">50k+</div>
-            <div className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mt-2">Creations</div>
+      <section className="w-full max-w-6xl mx-auto px-6 -mt-10 md:-mt-14 relative z-30">
+        <Reveal>
+          <div className="grid grid-cols-2 md:grid-cols-4 text-center bg-white/95 backdrop-blur-xl rounded-[2rem] md:rounded-[2.5rem] p-3 md:p-4 border border-blue-100 shadow-xl shadow-blue-950/[0.05] divide-y md:divide-y-0 md:divide-x divide-blue-50">
+            <div className="p-5 md:p-6">
+              <div className="text-2xl md:text-4xl font-black text-blue-950 tracking-tight">50k+</div>
+              <div className="text-[10px] font-bold text-blue-500 uppercase tracking-widest mt-1.5">Creations</div>
+            </div>
+            <div className="p-5 md:p-6">
+              <div className="text-2xl md:text-4xl font-black text-blue-600 tracking-tight">0.8s</div>
+              <div className="text-[10px] font-bold text-blue-500 uppercase tracking-widest mt-1.5">Fast Processing</div>
+            </div>
+            <div className="p-5 md:p-6">
+              <div className="text-2xl md:text-4xl font-black text-blue-950 tracking-tight">99%</div>
+              <div className="text-[10px] font-bold text-blue-500 uppercase tracking-widest mt-1.5">Face Precision</div>
+            </div>
+            <div className="p-5 md:p-6">
+              <div className="text-2xl md:text-4xl font-black text-blue-600 tracking-tight">100%</div>
+              <div className="text-[10px] font-bold text-blue-500 uppercase tracking-widest mt-1.5">Private History</div>
+            </div>
           </div>
-          <div className="p-6 md:p-8 md:border-r border-blue-50">
-            <div className="text-2xl md:text-4xl font-black text-blue-600 underline decoration-blue-200 decoration-4 md:decoration-8 underline-offset-4">0.8s</div>
-            <div className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mt-2">Latency</div>
+        </Reveal>
+      </section>
+
+      {/* Interactive Studio Modes Explorer */}
+      <section className="w-full py-20 md:py-28 px-6 max-w-7xl mx-auto">
+        <Reveal>
+          <div className="text-center mb-12 md:mb-16 space-y-3">
+            <span className="inline-block px-3.5 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black tracking-widest uppercase border border-blue-100">
+              Interactive Studio
+            </span>
+            <h2 className="text-3xl md:text-6xl font-black text-blue-950 tracking-tighter">
+              Pick Your <span className="text-blue-600">Transformation</span>
+            </h2>
+            <p className="text-blue-900/55 font-medium max-w-xl mx-auto text-sm md:text-base">
+              Tap any mode below to see how it works before opening the studio.
+            </p>
           </div>
-          <div className="p-6 md:p-8 border-r border-blue-50">
-            <div className="text-2xl md:text-4xl font-black text-blue-950">99%</div>
-            <div className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mt-2">Precision</div>
+        </Reveal>
+
+        <Reveal delay={100}>
+          <div className="grid lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+            {/* Mode Selector List */}
+            <div className="lg:col-span-6 grid sm:grid-cols-2 lg:grid-cols-1 gap-3.5">
+              {studioModes.map((mode) => {
+                const isSelected = mode.id === activeModeId;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setActiveModeId(mode.id)}
+                    className={`w-full text-left p-5 md:p-6 rounded-[1.75rem] border transition-all duration-300 flex items-center justify-between gap-4 ${
+                      isSelected
+                        ? "bg-blue-600 text-white border-blue-600 shadow-xl shadow-blue-600/20 scale-[1.01]"
+                        : "bg-white text-blue-950 border-blue-100 hover:border-blue-300 hover:bg-blue-50/40"
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${isSelected ? "bg-white/15" : "bg-blue-50"}`}>
+                        {mode.icon}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-base md:text-lg font-black tracking-tight">{mode.title}</h3>
+                          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${isSelected ? "bg-white/20 text-white" : "bg-blue-50 text-blue-600"}`}>
+                            {mode.badge}
+                          </span>
+                        </div>
+                        <p className={`text-xs font-medium line-clamp-1 mt-0.5 ${isSelected ? "text-blue-100" : "text-blue-900/55"}`}>
+                          {mode.desc}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest shrink-0 ${
+                      isSelected ? "bg-white text-blue-600" : "bg-blue-50 text-blue-700"
+                    }`}>
+                      {mode.cost}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Mode Detail Panel */}
+            <div className="lg:col-span-6 bg-blue-50/50 border border-blue-100 rounded-[2.5rem] p-6 md:p-8 flex flex-col justify-between gap-6">
+              <div className="grid sm:grid-cols-2 gap-6 items-center">
+                <div className="aspect-[4/5] rounded-[1.75rem] overflow-hidden border-2 border-white shadow-lg bg-white">
+                  <img
+                    src={activeMode.image}
+                    alt={activeMode.title}
+                    className="w-full h-full object-cover transition-all duration-500"
+                  />
+                </div>
+                <div className="space-y-5">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 bg-white border border-blue-100 rounded-full text-[10px] font-black uppercase tracking-widest text-blue-600">
+                    <span>{activeMode.icon}</span> {activeMode.cost}
+                  </div>
+                  <h3 className="text-2xl md:text-3xl font-black text-blue-950 tracking-tight">{activeMode.title}</h3>
+                  <p className="text-sm text-blue-900/70 font-medium leading-relaxed">{activeMode.desc}</p>
+                  <ul className="space-y-2.5">
+                    {activeMode.highlights.map((item) => (
+                      <li key={item} className="flex items-center gap-2.5 text-xs font-bold text-blue-950">
+                        <span className="w-5 h-5 rounded-full bg-green-100 text-green-700 flex items-center justify-center text-[10px] shrink-0">✓</span>
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-blue-100">
+                <p className="text-[11px] font-bold text-blue-900/50">
+                  Private processing — results stay only in your account.
+                </p>
+                <Link
+                  href={primaryHref}
+                  className="w-full sm:w-auto px-7 py-3.5 bg-blue-600 text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20 text-center"
+                >
+                  Open {activeMode.title} →
+                </Link>
+              </div>
+            </div>
           </div>
-          <div className="p-6 md:p-8">
-            <div className="text-2xl md:text-4xl font-black text-blue-600">4.9/5</div>
-            <div className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mt-2">User Score</div>
-          </div>
-        </div>
-      </section >
+        </Reveal>
+      </section>
 
       {/* Workflow Section */}
-      < section className="w-full py-24 md:py-40 px-6 max-w-7xl mx-auto" >
-        <div className="grid lg:grid-cols-2 gap-12 md:gap-20 items-center">
-          <div className="space-y-6 md:space-y-8">
-            <div className="inline-block px-3 py-1 bg-blue-50 text-blue-600 rounded-lg text-[10px] font-black tracking-widest uppercase">The Process</div>
-            <h2 className="text-4xl md:text-6xl font-black text-blue-950 tracking-tighter leading-tight">
-              Simple. Fast. <br /><span className="text-blue-600 italic">Breathtaking.</span>
-            </h2>
-            <div className="space-y-8 md:space-y-10 pt-4">
-              <div className="flex gap-4 md:gap-6">
-                <div className="w-10 h-10 md:w-12 md:h-12 shrink-0 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-black text-lg md:text-xl shadow-lg">1</div>
-                <div>
-                  <h3 className="text-lg md:text-xl font-bold text-blue-950 mb-1 md:mb-2">Write Instructions</h3>
-                  <p className="text-blue-900/60 leading-relaxed font-medium text-sm md:text-base">Just type what you want to see, and our AI will create it for you.</p>
-                </div>
+      <section className="w-full py-16 md:py-24 px-6 max-w-7xl mx-auto">
+        <Reveal>
+          <div className="grid lg:grid-cols-2 gap-12 md:gap-20 items-center">
+            <div className="space-y-6 md:space-y-8">
+              <div className="inline-block px-3.5 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black tracking-widest uppercase border border-blue-100">
+                How It Works
               </div>
-              <div className="flex gap-4 md:gap-6">
-                <div className="w-10 h-10 md:w-12 md:h-12 shrink-0 rounded-2xl bg-white border-2 border-blue-100 text-blue-600 flex items-center justify-center font-black text-lg md:text-xl">2</div>
-                <div>
-                  <h3 className="text-lg md:text-xl font-bold text-blue-950 mb-1 md:mb-2">Select Style</h3>
-                  <p className="text-blue-900/60 leading-relaxed font-medium text-sm md:text-base">Choose the style you like for your photos instantly.</p>
-                </div>
-              </div>
-              <div className="flex gap-4 md:gap-6">
-                <div className="w-10 h-10 md:w-12 md:h-12 shrink-0 rounded-2xl bg-white border-2 border-blue-100 text-blue-600 flex items-center justify-center font-black text-lg md:text-xl">3</div>
-                <div>
-                  <h3 className="text-lg md:text-xl font-bold text-blue-950 mb-1 md:mb-2">Save in 8K</h3>
-                  <p className="text-blue-900/60 leading-relaxed font-medium text-sm md:text-base">Get high quality photos instantly with one simple click.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="relative mt-8 md:mt-0">
-            <div className="absolute -inset-4 bg-blue-100/50 rounded-[2rem] md:rounded-[3rem] blur-2xl -z-10"></div>
-            <div className="glass p-2 md:p-3 rounded-[2.5rem] md:rounded-[3rem] border-white shadow-2xl relative overflow-hidden group">
-              <img
-                src="/images/showcase.png"
-                className="w-full rounded-[2rem] md:rounded-[2.5rem] transition-transform duration-1000 group-hover:scale-105"
-                alt="Process Showcase"
-              />
-              <div className="absolute bottom-6 md:bottom-10 left-6 md:left-10 right-6 md:right-10 p-4 md:p-6 glass border-white/20 rounded-2xl animate-float">
-                <div className="flex items-center gap-4">
-                  <div className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-blue-600 flex items-center justify-center text-white text-sm">✨</div>
-                  <div>
-                    <p className="text-[10px] font-black uppercase text-blue-950">AI Processing</p>
-                    <div className="w-24 md:w-32 h-1.5 bg-blue-50 rounded-full mt-1 overflow-hidden">
-                      <div className="w-2/3 h-full bg-blue-600 rounded-full animate-pulse"></div>
+              <h2 className="text-4xl md:text-6xl font-black text-blue-950 tracking-tighter leading-tight">
+                Simple. Fast. <br /><span className="text-blue-600 italic">Breathtaking.</span>
+              </h2>
+              <div className="space-y-4 pt-2">
+                {[
+                  {
+                    step: "1",
+                    title: "Upload Your Photo",
+                    desc: "Choose any clear portrait or full-body photo directly from your device."
+                  },
+                  {
+                    step: "2",
+                    title: "Choose Mode & Style",
+                    desc: "Pick Bikini, Nude, Mask Remover, or Face Swap with optional custom styling."
+                  },
+                  {
+                    step: "3",
+                    title: "Download in HD",
+                    desc: "Get crisp, aspect-ratio-true results in seconds and save them privately."
+                  }
+                ].map((item, idx) => (
+                  <div
+                    key={item.step}
+                    className="flex gap-5 p-4 rounded-2xl hover:bg-blue-50/50 transition-colors duration-300"
+                  >
+                    <div
+                      className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center font-black text-lg ${
+                        idx === 0
+                          ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20"
+                          : "bg-white border-2 border-blue-100 text-blue-600"
+                      }`}
+                    >
+                      {item.step}
                     </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section >
-
-      {/* Bento Showcase */}
-      < section className="w-full py-24 md:py-40 px-6 bg-blue-50/50" >
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16 md:mb-24 space-y-4">
-            <h2 className="text-4xl md:text-7xl font-black text-blue-950 tracking-tighter">Best <span className="text-blue-600">Features</span></h2>
-            <p className="text-blue-900/50 font-bold uppercase tracking-[0.2em] text-[10px] md:text-xs">Powered by Super Fast AI</p>
-          </div>
-
-          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 auto-rows-[250px] md:auto-rows-[300px]">
-            <div className="sm:col-span-2 glass rounded-[2.5rem] md:rounded-[3rem] p-8 md:p-12 flex flex-col justify-end border-white shadow-xl hover:shadow-2xl transition-all group overflow-hidden relative">
-              <div className="absolute top-10 right-10 w-40 h-40 bg-blue-600/5 rounded-full blur-3xl group-hover:bg-blue-600/10 transition-all"></div>
-              <div className="space-y-4 relative z-10">
-                <h3 className="text-2xl md:text-3xl font-black text-blue-950 tracking-tight">Super Resolution</h3>
-                <p className="text-blue-900/60 leading-relaxed max-w-sm text-sm md:text-base">Make photos bigger and clearer without losing any detail.</p>
-              </div>
-            </div>
-
-            <div className="glass rounded-[2.5rem] md:rounded-[3rem] p-8 md:p-10 flex flex-col justify-between border-white shadow-xl bg-blue-600 text-white group hover:scale-[1.02] transition-all">
-              <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl bg-white/20 flex items-center justify-center text-xl md:text-2xl">⚡</div>
-              <div className="space-y-1">
-                <h3 className="text-lg md:text-xl font-bold">Turbo Speed</h3>
-                <p className="text-white/70 text-xs md:text-sm">Under 1 second per gen</p>
-              </div>
-            </div>
-
-            <div className="glass rounded-[2.5rem] md:rounded-[3rem] p-8 md:p-10 flex flex-col justify-between border-white shadow-xl group hover:-translate-y-2 transition-all">
-              <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl bg-blue-50 flex items-center justify-center text-xl md:text-2xl">🔒</div>
-              <div className="space-y-1">
-                <h3 className="text-lg md:text-xl font-bold text-blue-950">Privately Yours</h3>
-                <p className="text-blue-900/50 text-xs md:text-sm">Zero data retention</p>
-              </div>
-            </div>
-
-            <div className="glass rounded-[2.5rem] md:rounded-[3rem] p-8 md:p-12 flex flex-col justify-center gap-6 border-white shadow-xl sm:col-span-2 relative overflow-hidden group">
-              <div className="absolute inset-0 bg-gradient-to-r from-blue-50/50 to-transparent"></div>
-              <h3 className="text-2xl md:text-3xl font-black text-blue-950 relative z-10">Photo Quality</h3>
-              <div className="flex gap-2 relative z-10">
-                {[60, 40, 85, 50, 75, 42].map((height, i) => (
-                  <div key={i} className="h-20 md:h-24 w-4 bg-blue-600/10 rounded-full overflow-hidden">
-                    <div className={`w-full bg-blue-600 rounded-full animate-bounce`} style={{ height: `${height}%`, animationDelay: `${i * 0.1}s` }}></div>
+                    <div>
+                      <h3 className="text-lg font-bold text-blue-950 mb-1">{item.title}</h3>
+                      <p className="text-blue-900/60 leading-relaxed font-medium text-sm md:text-base">{item.desc}</p>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="sm:col-span-2 glass rounded-[2.5rem] md:rounded-[3rem] p-8 md:p-12 flex flex-col md:flex-row items-start md:items-center justify-between border-white shadow-xl group gap-6 overflow-hidden">
-              <div className="relative z-10">
-                <h3 className="text-2xl md:text-3xl font-black text-blue-950 tracking-tight mb-2">Save Your Style</h3>
-                <p className="text-blue-900/60 max-w-xs text-sm md:text-base">Keep your face and style exactly the same in every photo you create.</p>
-              </div>
-              <div className="relative w-24 h-24 md:w-32 md:h-32 shrink-0 group">
-                <div className="absolute inset-0 rounded-full border-4 border-dashed border-blue-200 animate-spin-slow"></div>
+            <div className="relative">
+              <div className="absolute -inset-4 bg-blue-100/50 rounded-[3rem] blur-2xl -z-10" />
+              <div className="glass p-2.5 md:p-3 rounded-[2.5rem] md:rounded-[3rem] border-white shadow-2xl relative overflow-hidden group">
                 <img
-                  src="/images/gallery-2.png"
-                  className="absolute inset-2 w-[calc(100%-16px)] h-[calc(100%-16px)] object-cover rounded-full grayscale group-hover:grayscale-0 transition-all duration-500"
-                  alt="Identity Vault"
+                  src="/images/showcase.png"
+                  className="w-full rounded-[2rem] md:rounded-[2.5rem] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                  alt="AI Studio Showcase"
                 />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section >
-
-      {/* Gallery Showcase */}
-      < section className="w-full py-24 md:py-40 px-6" >
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-16 md:mb-24 gap-8">
-            <div className="space-y-4">
-              <h2 className="text-4xl md:text-6xl font-black text-blue-950 tracking-tighter">The <span className="text-blue-600">Masterpieces</span></h2>
-              <p className="text-blue-900/50 font-bold uppercase tracking-[0.2em] text-[10px] md:text-xs">Curated Artificial Excellence</p>
-            </div>
-            <Link href="/dashboard" className="group flex items-center gap-3 text-blue-600 font-bold uppercase tracking-widest text-xs hover:gap-5 transition-all">
-              View All Creations <span className="text-xl">→</span>
-            </Link>
-          </div>
-
-          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-6 md:gap-8">
-            {recentImages.length > 0 ? (
-              recentImages.map((item, idx) => (
-                <div key={idx} className="group relative aspect-[3/4] rounded-[2rem] overflow-hidden shadow-xl hover:-translate-y-2 transition-all">
-                  <img src={item.image_url} alt={item.prompt} className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-700 group-hover:scale-110" />
-                  <div className="absolute inset-x-0 bottom-0 p-6 bg-gradient-to-t from-blue-950/90 to-transparent translate-y-full group-hover:translate-y-0 transition-transform">
-                    <p className="text-[10px] font-black text-white/50 uppercase tracking-widest">{item.mode} Mode</p>
-                    <p className="text-[11px] text-white font-bold tracking-tight line-clamp-2 italic">"{item.prompt}"</p>
+                <div className="absolute bottom-6 left-6 right-6 p-4 md:p-5 glass border-white/40 rounded-2xl animate-float">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-sm shadow-md">✨</div>
+                      <div>
+                        <p className="text-[10px] font-black uppercase tracking-wider text-blue-950">Smart Identity Lock</p>
+                        <p className="text-[11px] font-semibold text-blue-900/60">Lighting &amp; proportions matched</p>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-green-50 text-green-700 text-[9px] font-black uppercase tracking-widest border border-green-100">
+                      Active
+                    </span>
                   </div>
                 </div>
-              ))
-            ) : (
-              [1, 2, 3, 4].map((item) => (
-                <div key={item} className="group cursor-none">
-                  <div className="aspect-[4/5] rounded-[2rem] md:rounded-[2.5rem] overflow-hidden shadow-2xl relative">
-                    <img
-                      src={
-                        item === 1 ? "/images/slider-1.png" :
-                          item === 2 ? "/images/slider-2.png" :
-                            item === 3 ? "/images/slider-3.png" : "/images/gallery-2.png"
-                      }
-                      className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-700 group-hover:scale-110"
-                      alt={`Gallery ${item}`}
-                    />
-                    <div className="absolute inset-x-4 md:inset-x-6 bottom-4 md:bottom-6 p-4 md:p-6 glass rounded-2xl flex justify-between items-center translate-y-20 group-hover:translate-y-0 transition-all duration-500 opacity-0 group-hover:opacity-100">
-                      <div>
-                        <p className="text-[10px] font-black text-blue-950 uppercase">Serial #00{item}</p>
-                        <p className="text-[8px] font-bold text-blue-600 uppercase mt-1">Flux Model V4</p>
-                      </div>
-                      <div className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm">↗</div>
+              </div>
+            </div>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* Bento Features */}
+      <section className="w-full py-20 md:py-28 px-6 bg-blue-50/40 border-y border-blue-50">
+        <div className="max-w-7xl mx-auto">
+          <Reveal>
+            <div className="text-center mb-14 md:mb-16 space-y-3">
+              <h2 className="text-4xl md:text-6xl font-black text-blue-950 tracking-tighter">
+                Built for <span className="text-blue-600">Speed &amp; Privacy</span>
+              </h2>
+              <p className="text-blue-900/50 font-bold uppercase tracking-[0.2em] text-[10px] md:text-xs">
+                Smooth studio experience on mobile and desktop
+              </p>
+            </div>
+          </Reveal>
+
+          <Reveal delay={100}>
+            <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-5 md:gap-6 auto-rows-[minmax(220px,auto)]">
+              <div className="sm:col-span-2 glass rounded-[2.25rem] p-8 md:p-10 flex flex-col justify-between border-white shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden relative group">
+                <div className="absolute -top-10 -right-10 w-44 h-44 bg-blue-600/5 rounded-full blur-2xl group-hover:bg-blue-600/10 transition-colors duration-500" />
+                <div className="flex items-center gap-3">
+                  <img src="/examples/source_face.png" alt="Face example" className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow" />
+                  <span className="text-blue-400 font-black">+</span>
+                  <img src="/examples/target_body.png" alt="Target example" className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow" />
+                  <span className="text-blue-600 font-black">→</span>
+                  <img src="/examples/result_swap.png" alt="Swap result" className="w-14 h-14 rounded-2xl object-cover border-2 border-blue-500 shadow-md" />
+                </div>
+                <div className="space-y-2 mt-6 relative z-10">
+                  <h3 className="text-2xl md:text-3xl font-black text-blue-950 tracking-tight">1:1 Face Swap &amp; Identity Lock</h3>
+                  <p className="text-blue-900/60 leading-relaxed max-w-md text-sm md:text-base">
+                    Preserve natural skin texture, lighting, and facial likeness across every edit without distortion.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-[2.25rem] p-8 flex flex-col justify-between shadow-lg bg-blue-600 text-white hover:-translate-y-1 transition-all duration-300">
+                <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center text-2xl">⚡</div>
+                <div className="space-y-1.5">
+                  <h3 className="text-xl font-black">Multi-Engine Speed</h3>
+                  <p className="text-white/80 text-sm font-medium">Automatic failover keeps generation fast &amp; reliable.</p>
+                </div>
+              </div>
+
+              <div className="glass rounded-[2.25rem] p-8 flex flex-col justify-between border-white shadow-lg hover:-translate-y-1 transition-all duration-300">
+                <div className="w-11 h-11 rounded-2xl bg-blue-50 flex items-center justify-center text-2xl">🔒</div>
+                <div className="space-y-1.5">
+                  <h3 className="text-xl font-black text-blue-950">Private Gallery</h3>
+                  <p className="text-blue-900/60 text-sm font-medium">Your creations stay private inside your own account history.</p>
+                </div>
+              </div>
+
+              <div className="glass rounded-[2.25rem] p-8 md:p-10 flex flex-col justify-between gap-6 border-white shadow-lg sm:col-span-2 relative overflow-hidden">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-500">Visual Fidelity</p>
+                    <h3 className="text-2xl md:text-3xl font-black text-blue-950 mt-1">Aspect-Ratio True Output</h3>
+                  </div>
+                  <span className="px-3 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black uppercase tracking-widest">HD</span>
+                </div>
+                <div className="flex items-end gap-2.5 h-20">
+                  {[55, 78, 92, 68, 95, 74, 86].map((height, i) => (
+                    <div key={i} className="flex-1 h-full bg-blue-100/70 rounded-xl overflow-hidden flex items-end">
+                      <div
+                        className="w-full bg-gradient-to-t from-blue-600 to-blue-400 rounded-xl animate-wave-bar"
+                        style={{ height: `${height}%`, animationDelay: `${i * 0.18}s` }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2 glass rounded-[2.25rem] p-8 md:p-10 flex flex-col sm:flex-row items-start sm:items-center justify-between border-white shadow-lg gap-6 hover:-translate-y-1 transition-all duration-300">
+                <div className="space-y-2.5">
+                  <span className="inline-block px-3 py-1 bg-green-50 text-green-700 rounded-full text-[10px] font-black uppercase tracking-widest border border-green-100">
+                    Free Coins
+                  </span>
+                  <h3 className="text-2xl md:text-3xl font-black text-blue-950 tracking-tight">Invite Friends &amp; Earn +6 Coins</h3>
+                  <p className="text-blue-900/60 max-w-sm text-sm md:text-base">
+                    Share your referral link and earn 6 coins instantly every time a friend signs up.
+                  </p>
+                </div>
+                <Link
+                  href={user ? "/dashboard?tab=referral" : "/signup"}
+                  className="px-6 py-3.5 bg-blue-600 text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-blue-700 transition-all shrink-0 shadow-lg shadow-blue-600/20"
+                >
+                  Invite Now →
+                </Link>
+              </div>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* Live Coin Packs Preview */}
+      <section className="w-full py-20 md:py-28 px-6 max-w-7xl mx-auto">
+        <Reveal>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+            <div className="space-y-3">
+              <span className="inline-block px-3.5 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black tracking-widest uppercase border border-blue-100">
+                Coin Packs
+              </span>
+              <h2 className="text-3xl md:text-5xl font-black text-blue-950 tracking-tighter">
+                Simple <span className="text-blue-600">PKR Pricing</span>
+              </h2>
+              <p className="text-blue-900/55 font-medium text-sm md:text-base">
+                Pay smoothly with EasyPaisa or JazzCash. Starter Pack begins at Rs {coinPacks[0]?.price || 50}.
+              </p>
+            </div>
+            <Link
+              href="/pricing"
+              className="text-xs font-black uppercase tracking-widest text-blue-600 hover:text-blue-700 transition-colors shrink-0"
+            >
+              Compare All Packs →
+            </Link>
+          </div>
+        </Reveal>
+
+        <Reveal delay={100}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {coinPacks.map((pack) => {
+              const isHighlighted = pack.id === '9_coins';
+              return (
+                <Link
+                  key={pack.id}
+                  href="/pricing"
+                  className={`p-7 rounded-[2rem] border transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between gap-6 ${
+                    isHighlighted
+                      ? "bg-blue-600 text-white border-blue-500 shadow-xl shadow-blue-600/20"
+                      : "bg-white text-blue-950 border-blue-100 shadow-sm hover:shadow-xl hover:border-blue-300"
+                  }`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl ${isHighlighted ? "bg-white/15" : "bg-blue-50"}`}>
+                      {pack.icon}
+                    </div>
+                    <div className="text-right">
+                      <p className={`text-[10px] font-black uppercase tracking-widest ${isHighlighted ? "text-blue-100" : "text-blue-900/40"}`}>
+                        {pack.name}
+                      </p>
+                      {pack.originalPrice && (
+                        <span className="text-[10px] line-through opacity-60 font-bold block">Rs {pack.originalPrice}</span>
+                      )}
+                      <p className="text-2xl font-black tracking-tight">Rs {pack.price}</p>
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-black tracking-tight">{pack.coins} Coins</h3>
+                    <p className={`text-xs font-medium mt-1 ${isHighlighted ? "text-blue-100" : "text-blue-900/55"}`}>
+                      {pack.description}
+                    </p>
+                  </div>
+                  <div className={`py-3 rounded-xl text-center text-[10px] font-black uppercase tracking-widest ${
+                    isHighlighted ? "bg-white text-blue-600" : "bg-blue-50 text-blue-600"
+                  }`}>
+                    Select Pack →
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </Reveal>
+      </section>
+
+      {/* Smooth FAQ Accordion */}
+      <section className="w-full py-12 md:py-20 px-6 max-w-4xl mx-auto">
+        <Reveal>
+          <div className="text-center mb-10 space-y-2">
+            <span className="inline-block px-3.5 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black tracking-widest uppercase border border-blue-100">
+              FAQ
+            </span>
+            <h2 className="text-3xl md:text-5xl font-black text-blue-950 tracking-tighter">
+              Quick <span className="text-blue-600">Answers</span>
+            </h2>
+          </div>
+
+          <div className="space-y-3">
+            {faqs.map((item, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div
+                  key={item.q}
+                  className={`rounded-2xl border transition-all duration-300 ${
+                    isOpen ? "bg-blue-50/40 border-blue-200 shadow-sm" : "bg-white border-blue-100 hover:border-blue-200"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                    className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left"
+                  >
+                    <span className="text-sm md:text-base font-black text-blue-950">{item.q}</span>
+                    <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm font-black transition-transform duration-300 shrink-0 ${
+                      isOpen ? "bg-blue-600 text-white rotate-45" : "bg-blue-50 text-blue-600"
+                    }`}>
+                      +
+                    </span>
+                  </button>
+                  <div
+                    className={`grid transition-all duration-300 ease-out ${
+                      isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <p className="px-6 pb-5 text-sm text-blue-900/70 font-medium leading-relaxed">
+                        {item.a}
+                      </p>
                     </div>
                   </div>
                 </div>
-              ))
-            )}
+              );
+            })}
           </div>
-        </div>
+        </Reveal>
+      </section>
+
+      {/* Bottom CTA Banner */}
+      <section className="w-full py-16 md:py-24 px-6">
+        <Reveal>
+          <div className="max-w-5xl mx-auto bg-gradient-to-br from-blue-600 to-blue-700 rounded-[2.5rem] md:rounded-[3rem] p-10 md:p-16 text-center text-white shadow-2xl shadow-blue-600/20 relative overflow-hidden">
+            <div className="absolute -top-24 -right-24 w-64 h-64 bg-white/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="relative z-10 space-y-6 max-w-2xl mx-auto">
+              <span className="inline-block px-4 py-1.5 bg-white/15 rounded-full text-[10px] font-black uppercase tracking-[0.25em]">
+                Ready to Create?
+              </span>
+              <h2 className="text-3xl md:text-5xl font-black tracking-tighter leading-tight">
+                Start Creating With XIP Studio Today
+              </h2>
+              <p className="text-blue-50/85 text-sm md:text-base font-medium">
+                Claim your daily free coin, invite friends for +6 coins per signup, or pick a coin pack starting at Rs {coinPacks[0]?.price || 50}.
+              </p>
+              <div className="flex flex-col sm:flex-row justify-center gap-4 pt-2">
+                <Link
+                  href={primaryHref}
+                  className="px-9 py-4 bg-white text-blue-600 rounded-2xl text-sm font-black uppercase tracking-widest hover:bg-blue-50 transition-all shadow-lg"
+                >
+                  {!isLoading && user ? "Open Studio →" : "Create Free Account →"}
+                </Link>
+                <Link
+                  href="/pricing"
+                  className="px-9 py-4 bg-white/15 border border-white/25 text-white rounded-2xl text-sm font-black uppercase tracking-widest hover:bg-white/25 transition-all"
+                >
+                  See Coin Packs
+                </Link>
+              </div>
+            </div>
+          </div>
+        </Reveal>
       </section>
     </div>
   );
