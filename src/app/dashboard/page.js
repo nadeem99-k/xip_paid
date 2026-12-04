@@ -29,6 +29,7 @@ function DashboardContent() {
     const [previewUrl, setPreviewUrl] = useState(null);
     const [generatedImages, setGeneratedImages] = useState([]);
     const [isGenerating, setIsGenerating] = useState(false);
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
     const [genError, setGenError] = useState('');
     const [activeTab, setActiveTab] = useState('studio');
     const [history, setHistory] = useState([]);
@@ -86,9 +87,9 @@ function DashboardContent() {
             agnes: "Premium AI"
         },
         models: {
-            "agnes-image-2.5-flash": "Agnes 2.5 Flash",
-            "agnes-image-2.1-flash": "Agnes 2.1 Flash",
-            "agnes-image-2.0-flash": "Agnes 2.0 Flash"
+            "agnes-image-2.5-flash": "Best Quality (Ultra HD)",
+            "agnes-image-2.1-flash": "Balanced Quality (Sharp)",
+            "agnes-image-2.0-flash": "Fast Mode (Quick Result)"
         }
     };
 
@@ -96,6 +97,19 @@ function DashboardContent() {
         if (!key) return "Neural Core";
         return NAME_MAP[type][key] || key;
     };
+
+    useEffect(() => {
+        if (!isGenerating) {
+            setElapsedSeconds(0);
+            return;
+        }
+        const start = Date.now();
+        setElapsedSeconds(0);
+        const timer = setInterval(() => {
+            setElapsedSeconds((Date.now() - start) / 1000);
+        }, 100);
+        return () => clearInterval(timer);
+    }, [isGenerating]);
 
     useEffect(() => {
         if (inputImage) {
@@ -823,16 +837,28 @@ function DashboardContent() {
 
                                     {provider === 'agnes' && (
                                         <div className="space-y-4 animate-fade-in-down">
-                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">2. Choose AI Brain</label>
-                                            <select
-                                                value={selectedModel}
-                                                onChange={(e) => setSelectedModel(e.target.value)}
-                                                className="w-full p-4 bg-white border border-blue-100 rounded-2xl text-[10px] font-black uppercase tracking-widest focus:border-blue-600 focus:outline-none transition-all cursor-pointer"
-                                            >
-                                                <option value="agnes-image-2.5-flash">{NAME_MAP.models["agnes-image-2.5-flash"]}</option>
-                                                <option value="agnes-image-2.1-flash">{NAME_MAP.models["agnes-image-2.1-flash"]}</option>
-                                                <option value="agnes-image-2.0-flash">{NAME_MAP.models["agnes-image-2.0-flash"]}</option>
-                                            </select>
+                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">2. Choose Result Quality</label>
+                                            <div className="grid grid-cols-3 gap-3">
+                                                {[
+                                                    { id: 'agnes-image-2.5-flash', label: 'Best Quality', sub: 'Ultra HD ⭐' },
+                                                    { id: 'agnes-image-2.1-flash', label: 'Balanced', sub: 'Sharp ✨' },
+                                                    { id: 'agnes-image-2.0-flash', label: 'Fast Mode', sub: 'Quick ⚡' },
+                                                ].map((tier) => (
+                                                    <button
+                                                        key={tier.id}
+                                                        type="button"
+                                                        onClick={() => setSelectedModel(tier.id)}
+                                                        className={`p-3.5 rounded-2xl border-2 transition-all duration-300 text-center flex flex-col items-center gap-1 ${
+                                                            selectedModel === tier.id
+                                                                ? 'border-blue-600 bg-blue-50/70 shadow-sm'
+                                                                : 'border-blue-50 bg-white hover:border-blue-200'
+                                                        }`}
+                                                    >
+                                                        <span className="text-[10px] font-black uppercase tracking-wider text-blue-950">{tier.label}</span>
+                                                        <span className="text-[9px] font-bold text-blue-600">{tier.sub}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
                                         </div>
                                     )}
 
@@ -907,25 +933,65 @@ function DashboardContent() {
                                         </div>
                                     </div>
 
-                                    <div className="space-y-6 text-left">
-                                        <div className="flex items-center gap-3 ml-1">
-                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30">{provider === 'agnes' ? '5' : '4'}. Custom Settings</label>
-                                            <img src="/logo.png" alt="XIP AI" className="h-4 w-auto opacity-30" />
+                                    <div className="space-y-3 text-left">
+                                        <div className="flex items-center justify-between ml-1">
+                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30">
+                                                {provider === 'agnes' ? '5' : '4'}. {isGenerating ? 'Live Progress' : 'Custom Request'}
+                                            </label>
+                                            {!isGenerating && (
+                                                <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-widest">
+                                                    {prompt.length}/200
+                                                </span>
+                                            )}
                                         </div>
-                                        <div className="relative group">
-                                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.03] group-focus-within:opacity-[0.05] transition-opacity">
-                                                <img src="/logo.png" alt="" className="w-1/2 grayscale" />
+
+                                        {isGenerating ? (
+                                            <div className="relative p-4 rounded-2xl border border-blue-100 bg-white shadow-lg overflow-hidden transition-all duration-500">
+                                                <div className="absolute inset-0 opacity-15 animate-mix-gradient pointer-events-none" />
+                                                <div className="relative z-10 space-y-3">
+                                                    <div className="flex items-center justify-between gap-3">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <span className="w-2.5 h-2.5 rounded-full animate-mix-gradient shrink-0 shadow-sm" />
+                                                            <span className="text-xs font-black text-blue-950 tracking-tight">
+                                                                {elapsedSeconds < 2.5
+                                                                    ? 'Starting AI Process...'
+                                                                    : elapsedSeconds < 8
+                                                                    ? 'Creating Your Image...'
+                                                                    : elapsedSeconds < 18
+                                                                    ? 'Refining Photo Details...'
+                                                                    : 'Finalizing HD Result...'}
+                                                            </span>
+                                                        </div>
+                                                        <span className="px-2.5 py-1 rounded-xl bg-blue-950 text-white font-mono text-[11px] font-black tabular-nums shadow-sm">
+                                                            {elapsedSeconds.toFixed(1)}s
+                                                        </span>
+                                                    </div>
+                                                    <div className="w-full h-2.5 bg-blue-50 rounded-full overflow-hidden p-0.5 border border-blue-100">
+                                                        <div
+                                                            className="h-full rounded-full animate-mix-gradient transition-all duration-300 ease-out"
+                                                            style={{ width: `${Math.min(95, Math.max(12, 12 + elapsedSeconds * 4.5))}%` }}
+                                                        />
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <textarea
-                                                value={prompt}
-                                                onChange={(e) => setPrompt(e.target.value)}
-                                                className="w-full h-40 bg-white/50 backdrop-blur-sm border border-blue-100 rounded-[2.5rem] p-8 text-sm focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-100/50 transition-all shadow-sm resize-none placeholder:text-blue-950/20 font-serif italic text-blue-950 relative z-10"
-                                                placeholder="Enter any special requests for the AI..."
-                                            ></textarea>
-                                            <div className="absolute bottom-6 right-8 text-[9px] font-black text-blue-950/20 uppercase tracking-widest z-20">
-                                                Tokens: {prompt.length}/500
+                                        ) : (
+                                            <div className="relative">
+                                                <input
+                                                    type="text"
+                                                    maxLength={200}
+                                                    value={prompt}
+                                                    onChange={(e) => setPrompt(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' && inputImage && !isGenerating) {
+                                                            e.preventDefault();
+                                                            handleGenerate();
+                                                        }
+                                                    }}
+                                                    className="w-full h-12 bg-white border border-blue-100 rounded-2xl px-4 text-xs sm:text-sm font-medium text-blue-950 placeholder:text-blue-950/30 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-100/60 transition-all shadow-sm"
+                                                    placeholder="Optional 1-line note (e.g. red bikini, soft lighting)..."
+                                                />
                                             </div>
-                                        </div>
+                                        )}
                                     </div>
 
                                     <button
@@ -946,16 +1012,27 @@ function DashboardContent() {
                                         <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">{provider === 'agnes' ? '6' : '5'}. Your Final Photo</label>
                                         <div className="aspect-[3/4] glass rounded-[3rem] border-blue-100 flex items-center justify-center relative overflow-hidden group shadow-2xl shadow-blue-900/[0.03]">
                                             {isGenerating ? (
-                                                <div className="text-center space-y-10 z-10 px-12">
-                                                    <div className="relative w-40 h-40 mx-auto">
-                                                        <div className="absolute inset-0 border-4 border-blue-50 rounded-full"></div>
-                                                        <div className="absolute inset-0 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                                                        <div className="absolute -inset-4 border border-blue-100 rounded-full animate-pulse"></div>
-                                                        <div className="absolute inset-0 flex items-center justify-center font-black text-3xl text-blue-600 tracking-tighter">AI</div>
+                                                <div className="text-center space-y-8 z-10 px-8 w-full max-w-xs">
+                                                    <div className="relative w-36 h-36 mx-auto">
+                                                        <div className="absolute inset-0 rounded-full animate-mix-gradient opacity-20 blur-xl" />
+                                                        <div className="absolute inset-0 border-4 border-blue-50 rounded-full" />
+                                                        <div className="absolute inset-0 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                                                        <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                                            <span className="font-mono font-black text-2xl text-blue-950 tabular-nums">{elapsedSeconds.toFixed(1)}s</span>
+                                                            <span className="text-[8px] font-black uppercase tracking-widest text-blue-600">Working</span>
+                                                        </div>
                                                     </div>
-                                                    <div className="space-y-4">
-                                                        <p className="text-sm font-black uppercase tracking-[0.5em] text-blue-600 animate-pulse">AI is Working</p>
-                                                        <p className="text-[10px] text-blue-950/30 font-bold uppercase tracking-widest leading-relaxed">Please wait while we create your photo...</p>
+                                                    <div className="space-y-3">
+                                                        <p className="text-xs font-black uppercase tracking-[0.35em] text-blue-600 animate-pulse">
+                                                            {elapsedSeconds < 2.5 ? 'Starting Process' : elapsedSeconds < 8 ? 'Creating Photo' : 'Refining HD'}
+                                                        </p>
+                                                        <div className="w-full h-2 bg-blue-50 rounded-full overflow-hidden">
+                                                            <div
+                                                                className="h-full rounded-full animate-mix-gradient transition-all duration-300 ease-out"
+                                                                style={{ width: `${Math.min(95, Math.max(12, 12 + elapsedSeconds * 4.5))}%` }}
+                                                            />
+                                                        </div>
+                                                        <p className="text-[10px] text-blue-950/40 font-bold uppercase tracking-widest">Please wait while AI builds your photo</p>
                                                     </div>
                                                 </div>
                                             ) : generatedImages.length > 0 ? (
