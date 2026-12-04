@@ -26,6 +26,22 @@ export async function GET() {
             users = retryUsers;
         }
 
+        // Resolve any @placeholder.local emails from Supabase Auth
+        const placeholders = (users || []).filter(
+            (u) => !u.email || u.email.endsWith('@placeholder.local')
+        );
+        if (placeholders.length > 0) {
+            await Promise.all(
+                placeholders.map(async (u) => {
+                    const { data: authData } = await adminDb.auth.admin.getUserById(u.id);
+                    const realEmail = authData?.user?.email;
+                    if (!realEmail) return;
+                    u.email = realEmail;
+                    await adminDb.from("users").update({ email: realEmail }).eq("id", u.id);
+                })
+            );
+        }
+
         return NextResponse.json({ success: true, users });
     } catch (error) {
         console.error("Admin users fetch error:", error);

@@ -12,7 +12,7 @@ export async function GET() {
         }
 
         // Filter for public keys only for safety
-        const publicKeys = ['broadcast', 'pricing'];
+        const publicKeys = ['broadcast', 'pricing', 'payment_methods'];
         const publicSettings = settings.filter(s => publicKeys.includes(s.key));
 
         return NextResponse.json({ success: true, settings: publicSettings });

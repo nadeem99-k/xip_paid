@@ -1,23 +1,20 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
+import { supabase } from "@/lib/supabase";
 
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-);
+const AGNES_BASE_URL = (process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com/v1').replace(/\/$/, '');
 
 // POST - Test an API key to see if it works
 export async function POST(request) {
     try {
-        // ✅ Real admin auth check
         const user = await getAuthenticatedUser();
         if (!user || user.role !== 'admin') {
             return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
         }
 
         const body = await request.json();
-        const { provider, api_key } = body;
+        const provider = body.provider;
+        const api_key = typeof body.api_key === 'string' ? body.api_key.trim() : '';
 
         if (!provider || !api_key) {
             return NextResponse.json({
@@ -28,10 +25,10 @@ export async function POST(request) {
 
         let testResult = { success: false, status: 'error', message: '' };
 
-        if (provider === 'deapi') {
-            // Test DeAPI key with a simple request
+        if (provider === 'agnes') {
             try {
-                const response = await fetch('https://api.deapi.ai/api/v1/client/models', {
+                // Step 1: Verify token against /v1/models
+                const modelsRes = await fetch(`${AGNES_BASE_URL}/models`, {
                     method: 'GET',
                     headers: {
                         'accept': 'application/json',
@@ -39,32 +36,82 @@ export async function POST(request) {
                     }
                 });
 
-                if (response.status === 401) {
+                if (modelsRes.status === 401) {
                     testResult = {
                         success: false,
                         status: 'invalid',
                         message: 'API key is invalid (401 Unauthorized)'
                     };
-                } else if (response.status === 429) {
+                } else if (modelsRes.status === 403) {
+                    testResult = {
+                        success: false,
+                        status: 'invalid',
+                        message: 'Agnes AI account is suspended or forbidden (403 Forbidden)'
+                    };
+                } else if (modelsRes.status === 429) {
+                    const retryAfter = modelsRes.headers.get('retry-after');
                     testResult = {
                         success: false,
                         status: 'rate_limited',
-                        message: 'API key is rate limited (429)'
-                    };
-                } else if (response.ok) {
-                    testResult = {
-                        success: true,
-                        status: 'active',
-                        message: `API is Valid! Status: ${response.status} OK`
+                        message: `API key is rate limited (429)${retryAfter ? ` — wait ${retryAfter}s` : ''}`
                     };
                 } else {
-                    testResult = {
-                        success: false,
-                        status: 'error',
-                        message: `API returned status ${response.status}`
-                    };
-                }
+                    // Step 2: Probe /v1/images/generations without prompt to verify image endpoint & quota without generating
+                    const probeRes = await fetch(`${AGNES_BASE_URL}/images/generations`, {
+                        method: 'POST',
+                        headers: {
+                            'accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${api_key}`
+                        },
+                        body: JSON.stringify({ model: 'agnes-image-2.5-flash' })
+                    });
 
+                    if (probeRes.status === 401) {
+                        testResult = {
+                            success: false,
+                            status: 'invalid',
+                            message: 'API key is invalid (401 Unauthorized)'
+                        };
+                    } else if (probeRes.status === 403) {
+                        testResult = {
+                            success: false,
+                            status: 'invalid',
+                            message: 'Agnes AI account is suspended or forbidden (403 Forbidden)'
+                        };
+                    } else if (probeRes.status === 429) {
+                        const retryAfter = probeRes.headers.get('retry-after');
+                        testResult = {
+                            success: false,
+                            status: 'rate_limited',
+                            message: `API key is valid but rate limited (429)${retryAfter ? ` — wait ${retryAfter}s before generating` : ''}`
+                        };
+                    } else {
+                        const errText = probeRes.ok ? '' : await probeRes.text();
+                        const lower = errText.toLowerCase();
+
+                        if (probeRes.status === 402 || lower.includes('insufficient') || lower.includes('quota') || lower.includes('balance') || lower.includes('credit')) {
+                            testResult = {
+                                success: false,
+                                status: 'invalid',
+                                message: 'API key has insufficient balance/quota'
+                            };
+                        } else if (probeRes.ok || probeRes.status === 400 || probeRes.status === 422) {
+                            // 400 ("prompt is required") confirms auth, quota, and image endpoint access
+                            testResult = {
+                                success: true,
+                                status: 'active',
+                                message: 'Agnes AI API key is active and ready'
+                            };
+                        } else {
+                            testResult = {
+                                success: false,
+                                status: 'error',
+                                message: `Agnes AI returned status ${probeRes.status}`
+                            };
+                        }
+                    }
+                }
             } catch (error) {
                 testResult = {
                     success: false,
@@ -73,12 +120,46 @@ export async function POST(request) {
                 };
             }
         } else if (provider === 'gradio') {
-            // Gradio doesn't have API keys in the same way
-            testResult = {
-                success: true,
-                status: 'active',
-                message: 'Gradio spaces are publicly accessible (no key validation needed)'
-            };
+            if (api_key.startsWith('hf_')) {
+                try {
+                    const hfRes = await fetch('https://huggingface.co/api/whoami-v2', {
+                        method: 'GET',
+                        headers: { 'Authorization': `Bearer ${api_key}` }
+                    });
+                    if (hfRes.ok) {
+                        const hfData = await hfRes.json();
+                        testResult = {
+                            success: true,
+                            status: 'active',
+                            message: `Hugging Face token active (${hfData.name || 'verified'})`
+                        };
+                    } else if (hfRes.status === 401 || hfRes.status === 403) {
+                        testResult = {
+                            success: false,
+                            status: 'invalid',
+                            message: `Hugging Face token invalid (${hfRes.status})`
+                        };
+                    } else {
+                        testResult = {
+                            success: false,
+                            status: 'error',
+                            message: `Hugging Face returned status ${hfRes.status}`
+                        };
+                    }
+                } catch (error) {
+                    testResult = {
+                        success: false,
+                        status: 'error',
+                        message: `Test failed: ${error.message}`
+                    };
+                }
+            } else {
+                testResult = {
+                    success: true,
+                    status: 'active',
+                    message: 'Gradio spaces are publicly accessible (or enter hf_... token)'
+                };
+            }
         } else {
             return NextResponse.json({
                 success: false,
@@ -115,6 +196,9 @@ export async function POST(request) {
         return NextResponse.json(testResult);
 
     } catch (error) {
+        if (error?.code === 'ECONNRESET' || error?.message === 'aborted') {
+            return NextResponse.json({ success: false, error: 'Request aborted' }, { status: 499 });
+        }
         console.error('Error in POST /api/admin/api-keys/test:', error);
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }

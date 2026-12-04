@@ -57,7 +57,11 @@ export default function AdminDashboard() {
                 // If we have live balance info, use it
                 const balanceInfo = balances[key.id];
                 if (balanceInfo && balanceInfo.success) {
-                    finiteTotal += balanceInfo.images_left;
+                    if (balanceInfo.unlimited || balanceInfo.images_left === null) {
+                        hasUnlimited = true;
+                    } else {
+                        finiteTotal += balanceInfo.images_left;
+                    }
                 } else if (key.total_limit === null) {
                     hasUnlimited = true;
                 } else if (key.usage?.total?.remaining !== undefined && key.usage?.total?.remaining !== null) {
@@ -89,7 +93,7 @@ export default function AdminDashboard() {
             const activeKeys = apiKeys.filter(k => k.status === 'active');
             for (const key of activeKeys) {
                 const balanceInfo = balances[key.id];
-                if (balanceInfo && balanceInfo.success) {
+                if (balanceInfo && balanceInfo.success && typeof balanceInfo.balance === 'number') {
                     total += balanceInfo.balance;
                 }
             }
@@ -147,7 +151,7 @@ export default function AdminDashboard() {
                 if (data.stats) setStats(data.stats);
             }
         } catch (e) {
-            if (e.name === 'AbortError') return;
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch payments", e);
             showToast("Failed to fetch payments", 'error');
         }
@@ -161,7 +165,7 @@ export default function AdminDashboard() {
                 setUsers(data.users);
             }
         } catch (e) {
-            if (e.name === 'AbortError') return;
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch users", e);
             showToast("Failed to fetch users", 'error');
         }
@@ -175,7 +179,7 @@ export default function AdminDashboard() {
                 setTickets(data.tickets);
             }
         } catch (e) {
-            if (e.name === 'AbortError') return;
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch tickets", e);
             showToast("Failed to fetch tickets", 'error');
         }
@@ -189,7 +193,7 @@ export default function AdminDashboard() {
                 setGenerations(data.generations);
             }
         } catch (e) {
-            if (e.name === 'AbortError') return;
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch generations", e);
             showToast("Failed to fetch generations", 'error');
         }
@@ -203,6 +207,7 @@ export default function AdminDashboard() {
                 setGrowthStats(data);
             }
         } catch (e) {
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch growth stats", e);
         }
     };
@@ -217,6 +222,7 @@ export default function AdminDashboard() {
                 setSettings(settingsObj);
             }
         } catch (e) {
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch settings", e);
         }
     };
@@ -229,7 +235,7 @@ export default function AdminDashboard() {
                 setApiKeys(data.keys);
             }
         } catch (e) {
-            if (e.name === 'AbortError') return;
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch API keys", e);
             showToast("Failed to fetch API keys", 'error');
         }
@@ -243,7 +249,7 @@ export default function AdminDashboard() {
                 setEnvKeysInfo({ count: data.env_keys_count, details: data.env_keys_details });
             }
         } catch (e) {
-            if (e.name === 'AbortError') return;
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch env keys info", e);
         }
     };
@@ -254,6 +260,7 @@ export default function AdminDashboard() {
             const data = await res.json();
             if (data.success) setGiftCodes(data.codes);
         } catch (e) {
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch gift codes", e);
         }
     };
@@ -264,6 +271,7 @@ export default function AdminDashboard() {
             const data = await res.json();
             if (data.success) setPromoCodes(data.codes);
         } catch (e) {
+            if (signal?.aborted || e?.name === 'AbortError') return;
             console.error("Failed to fetch promo codes", e);
         }
     };
@@ -464,13 +472,13 @@ export default function AdminDashboard() {
             fetchGiftCodes(controller.signal);
             fetchPromoCodes(controller.signal);
         }
-        return () => controller.abort();
+        return () => controller.abort(new DOMException('AdminDashboard cleanup', 'AbortError'));
     }, [isAdmin, showAllPayments]);
 
     // Automatically fetch balances when api-keys tab is active or keys are loaded
     useEffect(() => {
         if (isAdmin && activeTab === 'api-keys' && apiKeys.length > 0) {
-            const hasNoBalances = apiKeys.some(k => k.provider === 'deapi' && !balances[k.id]);
+            const hasNoBalances = apiKeys.some(k => k.provider === 'agnes' && !balances[k.id]);
             if (hasNoBalances && !fetchingBalances) {
                 console.log('[Admin] auto-fetching balances...');
                 fetchBalances();
@@ -1002,7 +1010,7 @@ export default function AdminDashboard() {
                             <div className="flex items-center justify-between">
                                 <div className="space-y-1">
                                     <h2 className="text-xl font-black text-blue-950 uppercase tracking-widest">🔑 API Keys Management</h2>
-                                    <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">DeAPI Cost: $0.035 per image (Image-to-Image / img2img)</p>
+                                    <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Agnes AI Cost: ${(settings.agnes_cost_per_image || 0.035).toFixed(3)} per image (Image-to-Image / Generations)</p>
                                 </div>
                                 {isTestingAll && (
                                     <div className="flex items-center gap-3 bg-blue-600 text-white px-4 py-2 rounded-xl animate-pulse">
@@ -1058,9 +1066,9 @@ export default function AdminDashboard() {
                                 </div>
                                 <div className="space-y-3">
                                     <div>
-                                        <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-2">DEAPI_API_KEYS</div>
+                                        <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-2">AGNES_API_KEYS</div>
                                         <div className="font-mono text-sm text-blue-950 bg-blue-50 p-3 rounded-xl">
-                                            {(process.env.DEAPI_API_KEYS || process.env.DEAPI_API_KEY || "Not set").split(',').length} key(s) in environment
+                                            {envKeysInfo.count > 0 ? `${envKeysInfo.count} key(s) in environment` : 'Not set'}
                                         </div>
                                     </div>
                                     <div className="text-[9px] text-blue-600 font-bold">
@@ -1072,7 +1080,7 @@ export default function AdminDashboard() {
                             {/* Quick Actions */}
                             <div className="flex flex-wrap gap-3">
                                 <button
-                                    onClick={() => { setSelectedApiKey({ provider: 'deapi', key_name: '', api_key: '', daily_limit: null, total_limit: null, is_enabled: true }); setShowApiKeyModal(true); }}
+                                    onClick={() => { setSelectedApiKey({ provider: 'agnes', key_name: '', api_key: '', daily_limit: null, total_limit: null, is_enabled: true }); setShowApiKeyModal(true); }}
                                     className="px-6 py-3 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition-all"
                                 >
                                     ➕ Add New Key
@@ -1547,7 +1555,7 @@ export default function AdminDashboard() {
                                                 {activeTab === 'api-keys' && (
                                                     <>
                                                         <td className="p-6">
-                                                            <span className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest ${item.provider === 'deapi' ? 'bg-blue-50 text-blue-600 border border-blue-100' : 'bg-purple-50 text-purple-600 border border-purple-100'}`}>
+                                                            <span className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest ${item.provider === 'agnes' ? 'bg-blue-50 text-blue-600 border border-blue-100' : 'bg-purple-50 text-purple-600 border border-purple-100'}`}>
                                                                 {item.provider}
                                                             </span>
                                                         </td>
@@ -1579,13 +1587,13 @@ export default function AdminDashboard() {
                                                         </td>
                                                         <td className="p-6">
                                                             <div className="font-black text-purple-600 text-sm">
-                                                                {balances[item.id]?.success ? `$${balances[item.id].balance.toFixed(2)}` : (item.provider === 'deapi' ? '---' : 'N/A')}
+                                                                {balances[item.id]?.success ? (balances[item.id].unlimited || balances[item.id].balance === null ? '∞' : `$${balances[item.id].balance.toFixed(2)}`) : (item.provider === 'agnes' ? '---' : 'N/A')}
                                                             </div>
                                                             {balances[item.id]?.success && <div className="text-[8px] text-purple-400 font-bold uppercase tracking-tight">Current Credit</div>}
                                                         </td>
                                                         <td className="p-6">
                                                             <div className="font-black text-blue-600 text-sm">
-                                                                {balances[item.id]?.success ? `≈${balances[item.id].images_left}` : (item.provider === 'deapi' ? '---' : 'N/A')}
+                                                                {balances[item.id]?.success ? (balances[item.id].unlimited || balances[item.id].images_left === null ? '∞' : `≈${balances[item.id].images_left}`) : (item.provider === 'agnes' ? '---' : 'N/A')}
                                                             </div>
                                                             {balances[item.id]?.success && <div className="text-[8px] text-blue-400 font-bold uppercase tracking-tight">Est. Images</div>}
                                                         </td>
@@ -1617,7 +1625,7 @@ export default function AdminDashboard() {
                                                         </td>
                                                         <td className="p-6">
                                                             <div className="font-black text-emerald-600 text-sm">
-                                                                ${(item.usage.total.requests * (settings.deapi_cost_per_image || 0.035)).toFixed(2)}
+                                                                ${(item.usage.total.requests * (settings.agnes_cost_per_image || 0.035)).toFixed(2)}
                                                             </div>
                                                             <div className="text-[8px] text-emerald-400 font-bold uppercase tracking-tight">Est. Burned</div>
                                                         </td>
@@ -1846,7 +1854,7 @@ export default function AdminDashboard() {
                                                     <div className="flex-1 min-w-0">
                                                         <h3 className="font-bold text-blue-950 text-sm">{item.key_name}</h3>
                                                         <div className="flex items-center gap-2 mt-2">
-                                                            <span className={`inline-block px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest ${item.provider === 'deapi' ? 'bg-blue-50 text-blue-600' : 'bg-purple-50 text-purple-600'}`}>{item.provider}</span>
+                                                            <span className={`inline-block px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest ${item.provider === 'agnes' ? 'bg-blue-50 text-blue-600' : 'bg-purple-50 text-purple-600'}`}>{item.provider}</span>
                                                             <span className="text-[8px] text-blue-400 font-bold">...{item.api_key.slice(-8)}</span>
                                                         </div>
                                                     </div>
@@ -1905,13 +1913,13 @@ export default function AdminDashboard() {
                                                         <div className="bg-blue-50/50 p-3 rounded-2xl border border-blue-100/30">
                                                             <p className="text-[8px] font-black text-blue-900/40 uppercase tracking-widest mb-1">Live Credit</p>
                                                             <p className="text-xs font-black text-purple-600">
-                                                                {balances[item.id]?.success ? `$${balances[item.id].balance.toFixed(2)}` : (item.provider === 'deapi' ? '---' : 'N/A')}
+                                                                {balances[item.id]?.success ? (balances[item.id].unlimited || balances[item.id].balance === null ? '∞' : `$${balances[item.id].balance.toFixed(2)}`) : (item.provider === 'agnes' ? '---' : 'N/A')}
                                                             </p>
                                                         </div>
                                                         <div className="bg-emerald-50/50 p-3 rounded-2xl border border-emerald-100/30">
                                                             <p className="text-[8px] font-black text-emerald-900/40 uppercase tracking-widest mb-1">Lifetime Cost</p>
                                                             <p className="text-xs font-black text-emerald-600">
-                                                                ${(item.usage.total.requests * (settings?.deapi_cost_per_image ?? 0.035)).toFixed(2)}
+                                                                ${(item.usage.total.requests * (settings?.agnes_cost_per_image ?? 0.035)).toFixed(2)}
                                                             </p>
                                                         </div>
                                                     </div>
@@ -2346,7 +2354,7 @@ export default function AdminDashboard() {
                                         </div>
                                     </div>
 
-                                    {/* DeAPI Valuation Card */}
+                                    {/* Agnes AI Valuation Card */}
                                     <div className="bg-white p-6 md:p-10 rounded-[3rem] border border-blue-100/50 shadow-sm space-y-10 relative overflow-hidden group">
                                         <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-50/50 rounded-full -mr-32 -mt-32 blur-3xl group-hover:bg-indigo-100 transition-all duration-1000"></div>
                                         <div className="relative z-10 flex items-center gap-6">
@@ -2360,15 +2368,15 @@ export default function AdminDashboard() {
                                         <div className="relative z-10 space-y-8">
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                                 <div className="space-y-4">
-                                                    <label className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest block ml-2">DeAPI Cost Per Image (USD)</label>
+                                                    <label className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest block ml-2">Agnes AI Cost Per Image (USD)</label>
                                                     <div className="relative group/input">
                                                         <span className="absolute left-6 top-1/2 -translate-y-1/2 text-blue-300 font-black">$</span>
                                                         <input
                                                             type="number"
                                                             step="0.001"
                                                             className="w-full p-6 pl-12 bg-blue-50/20 rounded-[1.5rem] border-2 border-transparent focus:border-blue-600/10 focus:bg-white text-sm font-black text-blue-950 outline-none transition-all shadow-inner"
-                                                            value={settings.deapi_cost_per_image || 0.035}
-                                                            onChange={(e) => setSettings({ ...settings, deapi_cost_per_image: parseFloat(e.target.value) || 0 })}
+                                                            value={settings.agnes_cost_per_image || 0.035}
+                                                            onChange={(e) => setSettings({ ...settings, agnes_cost_per_image: parseFloat(e.target.value) || 0 })}
                                                         />
                                                     </div>
                                                     <p className="text-[9px] text-blue-400/60 font-medium px-2 leading-relaxed">
@@ -2379,11 +2387,101 @@ export default function AdminDashboard() {
 
                                             <div className="flex justify-end pt-4">
                                                 <button
-                                                    onClick={() => updateSetting('deapi_cost_per_image', settings.deapi_cost_per_image)}
+                                                    onClick={() => updateSetting('agnes_cost_per_image', settings.agnes_cost_per_image)}
                                                     disabled={savingSettings}
                                                     className="w-full sm:w-auto px-12 py-5 bg-indigo-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:bg-indigo-700 hover:shadow-2xl hover:shadow-indigo-600/40 transition-all disabled:opacity-50 active:scale-95"
                                                 >
                                                     {savingSettings ? 'Syncing...' : 'Save Cost Profile'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Payment Methods Configuration */}
+                                    <div className="bg-white p-6 md:p-10 rounded-[3rem] border border-blue-100/50 shadow-sm space-y-10 relative overflow-hidden group">
+                                        <div className="absolute top-0 right-0 w-64 h-64 bg-purple-50/50 rounded-full -mr-32 -mt-32 blur-3xl group-hover:bg-purple-100 transition-all duration-1000"></div>
+                                        <div className="relative z-10 flex items-center gap-6">
+                                            <div className="w-16 h-16 bg-gradient-to-tr from-purple-600 to-orange-500 shadow-xl shadow-purple-600/20 text-white rounded-[1.5rem] flex items-center justify-center text-2xl group-hover:rotate-12 transition-transform duration-500">💳</div>
+                                            <div className="space-y-1">
+                                                <h3 className="text-base font-black text-blue-950 uppercase tracking-widest">Payment Methods</h3>
+                                                <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em]">Manage payment accounts & support number</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="relative z-10 space-y-8">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                                <div className="group/input p-4 bg-gray-50/50 border border-gray-100 rounded-[2rem] hover:bg-white hover:border-purple-500/20 transition-all">
+                                                    <label className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.2em] ml-4 mb-2 block">EasyPaisa Number</label>
+                                                    <div className="flex items-center">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="e.g. 03422168420"
+                                                            className="w-full bg-transparent p-2 md:p-4 font-black text-lg md:text-xl text-blue-950 outline-none placeholder-blue-900/20"
+                                                            value={settings.payment_methods?.easypaisa || ''}
+                                                            onChange={(e) => setSettings({
+                                                                ...settings,
+                                                                payment_methods: { ...settings.payment_methods, easypaisa: e.target.value }
+                                                            })}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <div className="group/input p-4 bg-gray-50/50 border border-gray-100 rounded-[2rem] hover:bg-white hover:border-purple-500/20 transition-all">
+                                                    <label className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.2em] ml-4 mb-2 block">JazzCash Number</label>
+                                                    <div className="flex items-center">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="e.g. 03001234567"
+                                                            className="w-full bg-transparent p-2 md:p-4 font-black text-lg md:text-xl text-blue-950 outline-none placeholder-blue-900/20"
+                                                            value={settings.payment_methods?.jazzcash || ''}
+                                                            onChange={(e) => setSettings({
+                                                                ...settings,
+                                                                payment_methods: { ...settings.payment_methods, jazzcash: e.target.value }
+                                                            })}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <div className="group/input p-4 bg-gray-50/50 border border-gray-100 rounded-[2rem] hover:bg-white hover:border-purple-500/20 transition-all">
+                                                    <label className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.2em] ml-4 mb-2 block">Account Holder Name</label>
+                                                    <div className="flex items-center">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="e.g. Rashed Ali"
+                                                            className="w-full bg-transparent p-2 md:p-4 font-black text-lg md:text-xl text-blue-950 outline-none placeholder-blue-900/20"
+                                                            value={settings.payment_methods?.account_name || ''}
+                                                            onChange={(e) => setSettings({
+                                                                ...settings,
+                                                                payment_methods: { ...settings.payment_methods, account_name: e.target.value }
+                                                            })}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <div className="group/input p-4 bg-gray-50/50 border border-gray-100 rounded-[2rem] hover:bg-white hover:border-purple-500/20 transition-all">
+                                                    <label className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.2em] ml-4 mb-2 block">Support / Helping Number</label>
+                                                    <div className="flex items-center">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="e.g. 03422168420"
+                                                            className="w-full bg-transparent p-2 md:p-4 font-black text-lg md:text-xl text-blue-950 outline-none placeholder-blue-900/20"
+                                                            value={settings.payment_methods?.support_number || ''}
+                                                            onChange={(e) => setSettings({
+                                                                ...settings,
+                                                                payment_methods: { ...settings.payment_methods, support_number: e.target.value }
+                                                            })}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex justify-end">
+                                                <button
+                                                    onClick={() => updateSetting('payment_methods', settings.payment_methods)}
+                                                    disabled={savingSettings}
+                                                    className="w-full sm:w-auto px-12 py-5 bg-gradient-to-r from-purple-600 to-orange-500 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:from-purple-700 hover:to-orange-600 hover:shadow-2xl hover:shadow-purple-600/40 transition-all disabled:opacity-50 active:scale-95"
+                                                >
+                                                    {savingSettings ? 'Syncing...' : 'Save Payment Methods'}
                                                 </button>
                                             </div>
                                         </div>
@@ -2494,7 +2592,7 @@ export default function AdminDashboard() {
                                         value={selectedApiKey.provider}
                                         onChange={(e) => setSelectedApiKey({ ...selectedApiKey, provider: e.target.value })}
                                     >
-                                        <option value="deapi">DeAPI</option>
+                                        <option value="agnes">Agnes AI</option>
                                         <option value="gradio">Gradio</option>
                                     </select>
                                 </div>
@@ -2505,7 +2603,7 @@ export default function AdminDashboard() {
                                     <input
                                         type="text"
                                         className="w-full p-4 bg-blue-50/50 border-2 border-transparent focus:border-blue-600/10 focus:bg-white rounded-2xl text-sm font-bold text-blue-950 placeholder-blue-900/20 outline-none transition-all"
-                                        placeholder="e.g., DeAPI Key 1"
+                                        placeholder="e.g., Agnes AI Key 1"
                                         value={selectedApiKey.key_name}
                                         onChange={(e) => setSelectedApiKey({ ...selectedApiKey, key_name: e.target.value })}
                                     />
@@ -2552,7 +2650,7 @@ export default function AdminDashboard() {
                                         </div>
                                     </div>
                                     <p className="text-[9px] text-blue-400 font-bold mt-2 ml-2">
-                                        {selectedApiKey.provider === 'deapi' ? '💡 Enter valid DeAPI key(s) (e.g. 1234|abc...). Multiple keys allowed!' : '💡 Enter your provider API key'}
+                                        {selectedApiKey.provider === 'agnes' ? '💡 Enter valid Agnes AI key(s) (e.g. sk-...). Multiple keys allowed!' : '💡 Enter your provider API key'}
                                     </p>
                                 </div>
 

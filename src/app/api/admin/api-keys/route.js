@@ -1,11 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-);
+import { supabase } from "@/lib/supabase";
 
 // GET - Fetch all API keys with usage statistics
 export async function GET(request) {
@@ -89,7 +84,8 @@ export async function POST(request) {
     }
     try {
         const body = await request.json();
-        const { id, provider, key_name, api_key, daily_limit, total_limit, is_enabled, status } = body;
+        const { id, provider, key_name, daily_limit, total_limit, is_enabled, status } = body;
+        const api_key = typeof body.api_key === 'string' ? body.api_key.trim() : body.api_key;
 
         // Validation
         if (!provider || !key_name || !api_key) {

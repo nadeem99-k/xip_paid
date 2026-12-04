@@ -30,8 +30,8 @@ function DashboardContent() {
     const [userPayments, setUserPayments] = useState([]);
     const [isLoadingPayments, setIsLoadingPayments] = useState(false);
     const [selectedMode, setSelectedMode] = useState('bikini');
-    const [provider, setProvider] = useState('deapi');
-    const [selectedModel, setSelectedModel] = useState('Flux_2_Klein_4B_BF16');
+    const [provider, setProvider] = useState('agnes');
+    const [selectedModel, setSelectedModel] = useState('agnes-image-2.5-flash');
     const [selectedPackage, setSelectedPackage] = useState(null);
     const [paymentProof, setPaymentProof] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
@@ -46,6 +46,15 @@ function DashboardContent() {
     const [currentUsage, setCurrentUsage] = useState(0);
     const [isLoadingUsage, setIsLoadingUsage] = useState(false);
     const [showLimitModal, setShowLimitModal] = useState(false);
+
+    // Face Swap State
+    const [fsSource, setFsSource] = useState(null);
+    const [fsSourcePreview, setFsSourcePreview] = useState(null);
+    const [fsTarget, setFsTarget] = useState(null);
+    const [fsTargetPreview, setFsTargetPreview] = useState(null);
+    const [fsResult, setFsResult] = useState(null);
+    const [isSwapping, setIsSwapping] = useState(false);
+    const [paymentInfo, setPaymentInfo] = useState({ easypaisa: '', jazzcash: '', account_name: '', support_number: '' });
 
     const [copiedField, setCopiedField] = useState(null);
     const [referrals, setReferrals] = useState([]);
@@ -102,20 +111,16 @@ function DashboardContent() {
         },
     ];
 
-    const PAYMENT_INFO = {
-        easypaisa: "03422168420",
-        title: "Rashed Ali",
-    };
-
     const NAME_MAP = {
         providers: {
             gradio: "Standard AI",
             pollinations: "Fast AI",
-            deapi: "Premium AI"
+            agnes: "Premium AI"
         },
         models: {
-            "Flux_2_Klein_4B_BF16": "Smart Design v2",
-            "Flux_2_Einstein_BF16": "High Detail v3"
+            "agnes-image-2.5-flash": "Agnes 2.5 Flash",
+            "agnes-image-2.1-flash": "Agnes 2.1 Flash",
+            "agnes-image-2.0-flash": "Agnes 2.0 Flash"
         }
     };
 
@@ -133,6 +138,18 @@ function DashboardContent() {
             setPreviewUrl(null);
         }
     }, [inputImage]);
+
+    useEffect(() => {
+        fetch('/api/settings')
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    const pm = data.settings.find(s => s.key === 'payment_methods');
+                    if (pm?.value) setPaymentInfo(pm.value);
+                }
+            })
+            .catch(() => {});
+    }, []);
 
     // Unified Fetch Effect to prevent infinite loops
     useEffect(() => {
@@ -153,7 +170,7 @@ function DashboardContent() {
             if (authUser) fetchUser(signal);
         }
 
-        return () => controller.abort();
+        return () => controller.abort(new DOMException('Dashboard cleanup', 'AbortError'));
     }, [authUser, activeTab]);
 
     // Bonus Countdown Effect - separate to ensure reactivity to claim time updates
@@ -568,6 +585,65 @@ function DashboardContent() {
         }
     };
 
+    const handleFaceSwap = async (e) => {
+        if (e) e.preventDefault();
+
+        if ((displayUser?.coins || 0) < 2) {
+            alert(`Insufficient credits. Face Swap requires 2 coins. Redirecting to plans...`);
+            router.push('/pricing');
+            return;
+        }
+
+        if (!fsSource || !fsTarget) {
+            setGenError("Please upload both a source face and a target image.");
+            return;
+        }
+        
+        setGenError("");
+        setIsSwapping(true);
+        setFsResult(null);
+
+        const formData = new FormData();
+        formData.append("source_image", fsSource);
+        formData.append("target_image", fsTarget);
+
+        try {
+            const res = await fetch('/api/faceswap', {
+                method: 'POST',
+                body: formData,
+            });
+            const data = await res.json();
+            if (data.success) {
+                setFsResult(data.images[0]);
+                if (displayUser) {
+                    setUser({ ...displayUser, coins: data.remainingCoins });
+                }
+                setCurrentUsage(prev => prev + 1);
+
+                const newGen = {
+                    id: data.generationId || Date.now(),
+                    image_url: data.images[0],
+                    prompt: "Face Swap",
+                    mode: "faceswap",
+                    provider: "agnes",
+                    model: "agnes-image-2.5-flash",
+                    timestamp: new Date().toISOString()
+                };
+                setHistory(prev => [newGen, ...prev]);
+            } else {
+                if (data.error && data.error.includes("Daily limit reached")) {
+                    setShowLimitModal(true);
+                } else {
+                    setGenError(data.error || "Face swap failed.");
+                }
+            }
+        } catch (err) {
+            setGenError("Network sync failure. Please retry.");
+        } finally {
+            setIsSwapping(false);
+        }
+    };
+
     const selectedPack = COIN_PACKS.find(p => p.id === selectedPackage);
     const finalPrice = selectedPack ? getDiscountedPrice(selectedPack.price) : 0;
 
@@ -584,6 +660,10 @@ function DashboardContent() {
                                 <button onClick={() => setActiveTab('studio')} className={`w-full p-4 rounded-2xl flex items-center gap-4 transition-all ${activeTab === 'studio' ? 'bg-blue-600 text-white font-bold shadow-[0_10px_20px_rgba(37,99,235,0.15)]' : 'text-blue-900/50 hover:text-blue-600 hover:bg-blue-50'}`}>
                                     <span className="text-xl">✨</span>
                                     <span className="text-[10px] uppercase tracking-[0.2em]">Studio</span>
+                                </button>
+                                <button onClick={() => setActiveTab('faceswap')} className={`w-full p-4 rounded-2xl flex items-center gap-4 transition-all ${activeTab === 'faceswap' ? 'bg-blue-600 text-white font-bold shadow-[0_10px_20px_rgba(37,99,235,0.15)]' : 'text-blue-900/50 hover:text-blue-600 hover:bg-blue-50'}`}>
+                                    <span className="text-xl">🎭</span>
+                                    <span className="text-[10px] uppercase tracking-[0.2em]">Face Swap</span>
                                 </button>
                                 <button onClick={() => setActiveTab('history')} className={`w-full p-4 rounded-2xl flex items-center gap-4 transition-all ${activeTab === 'history' ? 'bg-blue-600 text-white font-bold shadow-[0_10px_20px_rgba(37,99,235,0.15)]' : 'text-blue-900/50 hover:text-blue-600 hover:bg-blue-50'}`}>
                                     <span className="text-xl">🕰️</span>
@@ -643,6 +723,13 @@ function DashboardContent() {
                 >
                     <span className="text-xl">✨</span>
                     <span className="text-[8px] font-black uppercase tracking-widest">Studio</span>
+                </button>
+                <button
+                    onClick={() => setActiveTab('faceswap')}
+                    className={`flex flex-col items-center gap-1 p-2 transition-all ${activeTab === 'faceswap' ? 'text-blue-600' : 'text-blue-900/30'}`}
+                >
+                    <span className="text-xl">🎭</span>
+                    <span className="text-[8px] font-black uppercase tracking-widest">Swap</span>
                 </button>
                 <button
                     onClick={() => setActiveTab('history')}
@@ -744,19 +831,19 @@ function DashboardContent() {
                                                 </div>
                                             </button>
                                             <button
-                                                onClick={() => setProvider('deapi')}
-                                                className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${provider === 'deapi' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
+                                                onClick={() => setProvider('agnes')}
+                                                className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${provider === 'agnes' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
                                             >
                                                 <span className="text-xl">💎</span>
                                                 <div className="text-center">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">{NAME_MAP.providers.deapi}</p>
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">{NAME_MAP.providers.agnes}</p>
                                                     <p className="text-[8px] font-bold text-blue-600">Best Quality</p>
                                                 </div>
                                             </button>
                                         </div>
                                     </div>
 
-                                    {provider === 'deapi' && (
+                                    {provider === 'agnes' && (
                                         <div className="space-y-4 animate-fade-in-down">
                                             <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">2. Choose AI Brain</label>
                                             <select
@@ -764,14 +851,15 @@ function DashboardContent() {
                                                 onChange={(e) => setSelectedModel(e.target.value)}
                                                 className="w-full p-4 bg-white border border-blue-100 rounded-2xl text-[10px] font-black uppercase tracking-widest focus:border-blue-600 focus:outline-none transition-all cursor-pointer"
                                             >
-                                                <option value="Flux_2_Klein_4B_BF16">{NAME_MAP.models.Flux_2_Klein_4B_BF16}</option>
-                                                <option value="Flux_2_Einstein_BF16">{NAME_MAP.models.Flux_2_Einstein_BF16 || "Ultra Detail v3"}</option>
+                                                <option value="agnes-image-2.5-flash">{NAME_MAP.models["agnes-image-2.5-flash"]}</option>
+                                                <option value="agnes-image-2.1-flash">{NAME_MAP.models["agnes-image-2.1-flash"]}</option>
+                                                <option value="agnes-image-2.0-flash">{NAME_MAP.models["agnes-image-2.0-flash"]}</option>
                                             </select>
                                         </div>
                                     )}
 
                                     <div className="space-y-6">
-                                        <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">{provider === 'deapi' ? '3' : '2'}. Select Style</label>
+                                        <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">{provider === 'agnes' ? '3' : '2'}. Select Style</label>
                                         <div className="grid grid-cols-2 gap-4">
                                             <button
                                                 onClick={() => setSelectedMode('bikini')}
@@ -810,7 +898,7 @@ function DashboardContent() {
 
                                     <div className="space-y-6">
                                         <div className="flex items-center justify-between ml-1">
-                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30">{provider === 'deapi' ? '4' : '3'}. Upload Your Photo</label>
+                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30">{provider === 'agnes' ? '4' : '3'}. Upload Your Photo</label>
                                             {previewUrl && <button onClick={() => setInputImage(null)} className="text-[9px] font-black text-red-500 uppercase tracking-widest hover:opacity-70 transition-colors">Reset</button>}
                                         </div>
                                         <div className={`relative group aspect-[3/4] rounded-[3rem] border-2 border-dashed transition-all duration-500 cursor-pointer overflow-hidden ${previewUrl ? 'border-blue-200 bg-blue-50/30' : 'border-blue-100 hover:border-blue-300 hover:bg-blue-50/50'}`}>
@@ -843,7 +931,7 @@ function DashboardContent() {
 
                                     <div className="space-y-6 text-left">
                                         <div className="flex items-center gap-3 ml-1">
-                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30">{provider === 'deapi' ? '5' : '4'}. Custom Settings</label>
+                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30">{provider === 'agnes' ? '5' : '4'}. Custom Settings</label>
                                             <img src="/logo.png" alt="XIP AI" className="h-4 w-auto opacity-30" />
                                         </div>
                                         <div className="relative group">
@@ -877,7 +965,7 @@ function DashboardContent() {
                                 {/* Right Side: Display */}
                                 <div className="lg:col-span-6 space-y-12">
                                     <div className="space-y-6">
-                                        <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">{provider === 'deapi' ? '6' : '5'}. Your Final Photo</label>
+                                        <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">{provider === 'agnes' ? '6' : '5'}. Your Final Photo</label>
                                         <div className="aspect-[3/4] glass rounded-[3rem] border-blue-100 flex items-center justify-center relative overflow-hidden group shadow-2xl shadow-blue-900/[0.03]">
                                             {isGenerating ? (
                                                 <div className="text-center space-y-10 z-10 px-12">
@@ -948,6 +1036,184 @@ function DashboardContent() {
                                 </Link>
                             </div >
                         </div>
+                    ) : activeTab === 'faceswap' ? (
+                        <div className="space-y-16">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-10 pb-12 border-b border-blue-50">
+                                <div className="space-y-2">
+                                    <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-blue-950">Face <span className="text-blue-600">Swap</span></h1>
+                                    <p className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.3em]">Perfect 1:1 Identity Transfer</p>
+                                </div>
+                            </div>
+                            
+                            {/* How it works */}
+                            <div className="p-8 glass rounded-[3rem] border-blue-100 flex flex-col md:flex-row gap-8 items-center bg-blue-50/30 shadow-sm">
+                                <div className="flex-1 space-y-4">
+                                    <h3 className="text-lg font-black text-blue-950 tracking-tight">How it works</h3>
+                                    <p className="text-sm text-blue-900/60 leading-relaxed font-bold">
+                                        Upload a clear photo of the face you want to use (Source), and the body/scene you want to place it on (Target). The AI will seamlessly swap the face while matching lighting, skin tone, and pose.
+                                    </p>
+                                    <div className="inline-block px-4 py-2 bg-blue-100/50 text-blue-600 font-black text-[10px] uppercase tracking-widest rounded-xl">
+                                        Cost: 2 Coins / Swap
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 md:gap-4 opacity-90 pt-4 md:pt-0">
+                                    <div className="flex flex-col items-center gap-2">
+                                        <div className="w-16 h-16 md:w-20 md:h-20 rounded-2xl overflow-hidden border-2 border-white shadow-lg bg-blue-50">
+                                            <img src="/examples/source_face.png" alt="Source" className="w-full h-full object-cover" />
+                                        </div>
+                                        <span className="text-[8px] font-black uppercase tracking-widest text-blue-900/50">Face</span>
+                                    </div>
+                                    <span className="text-xl text-blue-900/20 font-black">+</span>
+                                    <div className="flex flex-col items-center gap-2">
+                                        <div className="w-16 h-16 md:w-20 md:h-20 rounded-2xl overflow-hidden border-2 border-white shadow-lg bg-blue-50">
+                                            <img src="/examples/target_body.png" alt="Target" className="w-full h-full object-cover top-object" style={{objectPosition: 'top'}} />
+                                        </div>
+                                        <span className="text-[8px] font-black uppercase tracking-widest text-blue-900/50">Body</span>
+                                    </div>
+                                    <span className="text-xl text-blue-600 font-black">→</span>
+                                    <div className="flex flex-col items-center gap-2">
+                                        <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl overflow-hidden border-4 border-blue-500 shadow-xl shadow-blue-500/20 md:scale-110 bg-blue-50">
+                                            <img src="/examples/result_swap.png" alt="Result" className="w-full h-full object-cover top-object" style={{objectPosition: 'top'}} />
+                                        </div>
+                                        <span className="text-[8px] font-black uppercase tracking-widest text-blue-600 md:mt-1">Result</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+                                <div className="lg:col-span-7 space-y-12">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        {/* Source Face */}
+                                        <div className="space-y-6">
+                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">1. Source Face</label>
+                                            <div className="relative group">
+                                                <div className={`aspect-square w-full rounded-[2.5rem] border-2 border-dashed ${fsSourcePreview ? 'border-blue-500 bg-blue-50/50' : 'border-blue-200 bg-blue-50/20 group-hover:bg-blue-50/50 group-hover:border-blue-300'} flex flex-col items-center justify-center p-8 text-center transition-all overflow-hidden relative cursor-pointer`}>
+                                                    {fsSourcePreview ? (
+                                                        <>
+                                                            <img src={fsSourcePreview} className="absolute inset-0 w-full h-full object-cover rounded-[2.3rem]" alt="Source Face" />
+                                                            <div className="absolute inset-0 bg-blue-900/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                                                <span className="bg-white text-blue-900 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl">Change Face</span>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="space-y-4">
+                                                            <div className="w-16 h-16 mx-auto bg-white rounded-2xl shadow-sm border border-blue-100 flex items-center justify-center text-3xl group-hover:scale-110 transition-transform">👤</div>
+                                                            <div className="space-y-1">
+                                                                <p className="text-xs font-black text-blue-950">Upload Face</p>
+                                                                <p className="text-[9px] text-blue-900/40 uppercase tracking-widest font-bold">Clear front-facing</p>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        className="absolute inset-0 opacity-0 cursor-pointer"
+                                                        onChange={(e) => {
+                                                            const file = e.target.files[0];
+                                                            if (file) {
+                                                                setFsSource(file);
+                                                                setFsSourcePreview(URL.createObjectURL(file));
+                                                            }
+                                                        }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Target Body */}
+                                        <div className="space-y-6">
+                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">2. Target Body</label>
+                                            <div className="relative group">
+                                                <div className={`aspect-square w-full rounded-[2.5rem] border-2 border-dashed ${fsTargetPreview ? 'border-blue-500 bg-blue-50/50' : 'border-blue-200 bg-blue-50/20 group-hover:bg-blue-50/50 group-hover:border-blue-300'} flex flex-col items-center justify-center p-8 text-center transition-all overflow-hidden relative cursor-pointer`}>
+                                                    {fsTargetPreview ? (
+                                                        <>
+                                                            <img src={fsTargetPreview} className="absolute inset-0 w-full h-full object-cover rounded-[2.3rem]" alt="Target Body" />
+                                                            <div className="absolute inset-0 bg-blue-900/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                                                <span className="bg-white text-blue-900 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl">Change Body</span>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="space-y-4">
+                                                            <div className="w-16 h-16 mx-auto bg-white rounded-2xl shadow-sm border border-blue-100 flex items-center justify-center text-3xl group-hover:scale-110 transition-transform">👗</div>
+                                                            <div className="space-y-1">
+                                                                <p className="text-xs font-black text-blue-950">Upload Target</p>
+                                                                <p className="text-[9px] text-blue-900/40 uppercase tracking-widest font-bold">Base image</p>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        className="absolute inset-0 opacity-0 cursor-pointer"
+                                                        onChange={(e) => {
+                                                            const file = e.target.files[0];
+                                                            if (file) {
+                                                                setFsTarget(file);
+                                                                setFsTargetPreview(URL.createObjectURL(file));
+                                                            }
+                                                        }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        onClick={handleFaceSwap}
+                                        disabled={isSwapping || !fsSource || !fsTarget}
+                                        className="group relative w-full h-20 bg-blue-600 text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.4em] hover:bg-blue-700 transition-all active:scale-[0.98] disabled:opacity-30 overflow-hidden shadow-2xl shadow-blue-600/10"
+                                    >
+                                        <span className="relative z-10">{isSwapping ? "Swapping Faces..." : "Swap Face Now"}</span>
+                                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-[1500ms]"></div>
+                                    </button>
+                                    
+                                    {genError && <p className="text-red-500 text-[10px] font-black uppercase tracking-widest text-center animate-shake">{genError}</p>}
+                                </div>
+
+                                {/* Right Side: Display */}
+                                <div className="lg:col-span-5 space-y-6">
+                                    <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">3. Your Final Photo</label>
+                                    <div className="aspect-[3/4] glass rounded-[3rem] border-blue-100 flex items-center justify-center relative overflow-hidden group shadow-2xl shadow-blue-900/[0.03]">
+                                        {isSwapping ? (
+                                            <div className="text-center space-y-10 z-10 px-12">
+                                                <div className="relative w-40 h-40 mx-auto">
+                                                    <div className="absolute inset-0 border-4 border-blue-50 rounded-full"></div>
+                                                    <div className="absolute inset-0 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                                                    <div className="absolute -inset-4 border border-blue-100 rounded-full animate-pulse"></div>
+                                                    <div className="absolute inset-0 flex items-center justify-center font-black text-3xl text-blue-600 tracking-tighter">AI</div>
+                                                </div>
+                                                <div className="space-y-4">
+                                                    <p className="text-sm font-black uppercase tracking-[0.5em] text-blue-600 animate-pulse">Processing</p>
+                                                    <p className="text-[10px] text-blue-950/30 font-bold uppercase tracking-widest leading-relaxed">Perfectly blending identity...</p>
+                                                </div>
+                                            </div>
+                                        ) : fsResult ? (
+                                            <>
+                                                <img src={fsResult} className="w-full h-full object-cover animate-fade-in" alt="Face Swap Result" />
+                                                <div className="absolute inset-x-12 bottom-12 flex gap-4">
+                                                    <button
+                                                        onClick={() => handleDownload(fsResult)}
+                                                        className="flex-1 py-2.5 bg-blue-600 text-white rounded-3xl font-black text-xs flex items-center justify-center uppercase tracking-widest hover:scale-105 transition-all shadow-2xl shadow-blue-600/20"
+                                                    >
+                                                        Download
+                                                    </button>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-16 space-y-8">
+                                                <div className="relative z-10 space-y-6 opacity-40">
+                                                    <div className="w-24 h-24 bg-blue-50 rounded-[2.5rem] flex items-center justify-center mx-auto text-5xl text-blue-600">🎭</div>
+                                                    <div className="space-y-2">
+                                                        <p className="text-xs font-black uppercase tracking-[0.4em] text-blue-950">Awaiting Input</p>
+                                                        <p className="text-[10px] text-blue-950/30 font-bold uppercase tracking-widest leading-relaxed">Upload both photos and click Swap.</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     ) : activeTab === 'history' ? (
                         <div className="space-y-12">
                             <header className="flex flex-col md:flex-row md:items-center justify-between gap-10 pb-12 border-b border-blue-50">
@@ -972,12 +1238,12 @@ function DashboardContent() {
                                                     <div>
                                                         <p className="text-[9px] font-black text-white/50 uppercase tracking-widest">{item.mode} Mode</p>
                                                         <p className="text-[7px] text-blue-400 font-bold uppercase tracking-widest">
-                                                            {getCleanName('providers', item.provider)} • {item.provider === 'deapi' ? getCleanName('models', item.model) : 'Standard AI'}
+                                                            {getCleanName('providers', item.provider)} • {item.provider === 'agnes' ? getCleanName('models', item.model) : 'Standard AI'}
                                                         </p>
                                                     </div>
                                                     <p className="text-[7px] text-white/30 font-bold">{new Date(item.timestamp).toLocaleDateString()}</p>
                                                 </div>
-                                                <p className="text-[10px] text-white font-bold tracking-tight line-clamp-2 italic mb-4">"{item.prompt}"</p>
+                                                <p className="text-[10px] text-white font-bold tracking-tight line-clamp-2 italic mb-4">&quot;{item.prompt}&quot;</p>
                                                 <div className="flex gap-2">
                                                     <button
                                                         onClick={() => handleDownload(item.image_url)}
@@ -1428,30 +1694,61 @@ function DashboardContent() {
                                                 <div className="space-y-2 border-b border-blue-100 pb-6">
                                                     <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Number</span>
                                                     <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
-                                                        <span className="flex-1 text-2xl md:text-3xl font-black text-blue-950 tracking-tighter font-mono">{PAYMENT_INFO.easypaisa}</span>
+                                                        <span className="flex-1 text-2xl md:text-3xl font-black text-blue-950 tracking-tighter font-mono">{paymentInfo.easypaisa || '03422168420'}</span>
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleCopy(PAYMENT_INFO.easypaisa, 'number')}
-                                                            className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'number' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
+                                                            onClick={() => handleCopy(paymentInfo.easypaisa || '03422168420', 'easypaisa')}
+                                                            className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'easypaisa' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
                                                         >
-                                                            {copiedField === 'number' ? 'Copied!' : 'Copy'}
+                                                            {copiedField === 'easypaisa' ? 'Copied!' : 'Copy'}
                                                         </button>
                                                     </div>
                                                 </div>
 
+                                                {paymentInfo.jazzcash && (
+                                                    <div className="space-y-6">
+                                                        <div className="flex justify-between items-center">
+                                                            <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em]">Payment Method</span>
+                                                            <span className="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-full text-[9px] font-black uppercase tracking-widest">JazzCash</span>
+                                                        </div>
+
+                                                        <div className="space-y-2 border-b border-blue-100 pb-6">
+                                                            <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Number</span>
+                                                            <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
+                                                                <span className="flex-1 text-2xl md:text-3xl font-black text-blue-950 tracking-tighter font-mono">{paymentInfo.jazzcash}</span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleCopy(paymentInfo.jazzcash, 'jazzcash')}
+                                                                    className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'jazzcash' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
+                                                                >
+                                                                    {copiedField === 'jazzcash' ? 'Copied!' : 'Copy'}
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )}
+
                                                 <div className="space-y-2">
                                                     <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em] ml-2">Account Name</span>
                                                     <div className="flex items-center gap-4 bg-white p-2 pl-6 pr-2 rounded-[1.5rem] border border-blue-100 shadow-sm">
-                                                        <span className="flex-1 text-lg font-black text-blue-950 uppercase tracking-widest">{PAYMENT_INFO.title}</span>
+                                                        <span className="flex-1 text-lg font-black text-blue-950 uppercase tracking-widest">{paymentInfo.account_name || 'Rashed Ali'}</span>
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleCopy(PAYMENT_INFO.title, 'title')}
+                                                            onClick={() => handleCopy(paymentInfo.account_name || 'Rashed Ali', 'title')}
                                                             className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${copiedField === 'title' ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-blue-50 text-blue-600 border border-blue-50 hover:bg-blue-100'}`}
                                                         >
                                                             {copiedField === 'title' ? 'Copied!' : 'Copy'}
                                                         </button>
                                                     </div>
                                                 </div>
+
+                                                {paymentInfo.support_number && (
+                                                    <div className="pt-4 border-t border-blue-100 text-center">
+                                                        <p className="text-[10px] font-black text-blue-950/40 uppercase tracking-widest">
+                                                            Need help? Call: <a href={`tel:${paymentInfo.support_number}`} className="text-blue-600 hover:underline font-mono font-bold">{paymentInfo.support_number}</a>
+                                                        </p>
+                                                    </div>
+                                                )}
                                             </div>
 
                                             <div className="space-y-4">
@@ -1510,7 +1807,7 @@ function DashboardContent() {
                                 </div>
                                 <h2 className="text-2xl font-black text-blue-950 tracking-tighter">Free Limit Reached!</h2>
                                 <p className="text-sm font-bold text-blue-950/60 leading-relaxed">
-                                    You've reached your free daily limit! Buy a plan to unlock unlimited generations, premium models, and faster speeds.
+                                    You&apos;ve reached your free daily limit! Buy a plan to unlock unlimited generations, premium models, and faster speeds.
                                 </p>
                                 
                                 <div className="pt-4 space-y-3">

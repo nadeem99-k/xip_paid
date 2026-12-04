@@ -1,72 +1,127 @@
 import { createClient } from "@/lib/supabase/server";
 import { supabase as adminDb } from "@/lib/supabase";
 
+const ADMIN_EMAILS = ['nadeemalikalhoro310@gmail.com'];
+
+function isAdminEmail(email) {
+    return Boolean(email && ADMIN_EMAILS.includes(email.toLowerCase()));
+}
+
+function isPlaceholderEmail(email) {
+    return !email || email.endsWith('@placeholder.local');
+}
+
+async function generateUniqueReferralCode() {
+    let code;
+    for (let attempts = 0; attempts < 5; attempts++) {
+        code = Math.random().toString(36).substring(2, 8).toUpperCase();
+        const { count } = await adminDb
+            .from("users")
+            .select('*', { count: 'exact', head: true })
+            .eq('referral_code', code);
+        if (count === 0) return code;
+    }
+    return code;
+}
+
+async function findUserByEmailOrId(table, authUser) {
+    if (authUser.email) {
+        const resByEmail = await adminDb
+            .from(table)
+            .select("*")
+            .eq("email", authUser.email)
+            .maybeSingle();
+        if (resByEmail.data || resByEmail.error) return resByEmail;
+    }
+
+    return await adminDb
+        .from(table)
+        .select("*")
+        .eq("id", authUser.id)
+        .maybeSingle();
+}
+
+async function syncUserFields(dbUser, targetTable, authUser, ipAddress) {
+    const updates = {};
+    const displayName = authUser.user_metadata?.full_name || authUser.user_metadata?.name || "";
+
+    if (targetTable === "users" && isPlaceholderEmail(dbUser.email) && authUser.email) {
+        updates.email = authUser.email;
+        if (!dbUser.name) updates.name = displayName || authUser.email.split('@')[0];
+        if (!dbUser.full_name && displayName) updates.full_name = displayName;
+        if (!dbUser.package || dbUser.package === 'none') updates.package = 'free';
+    }
+
+    if (targetTable === "users" && isAdminEmail(authUser.email) && dbUser.role !== 'admin') {
+        updates.role = 'admin';
+    }
+
+    if (!dbUser.referral_code) {
+        updates.referral_code = await generateUniqueReferralCode();
+    }
+
+    if (ipAddress && ipAddress !== 'unknown' && dbUser.ip_address !== ipAddress) {
+        updates.ip_address = ipAddress;
+    }
+
+    if (Object.keys(updates).length === 0) return dbUser;
+
+    const { data: updatedUser, error: updateErr } = await adminDb
+        .from(targetTable)
+        .update(updates)
+        .eq("id", dbUser.id)
+        .select("*")
+        .single();
+
+    if (updateErr) {
+        console.error(`[Auth Helpers] Failed to sync user fields in ${targetTable} for ${authUser.email}:`, updateErr.message);
+        return { ...dbUser, ...updates };
+    }
+
+    return updatedUser || { ...dbUser, ...updates };
+}
+
 export async function getAuthenticatedUser(ipAddress = null) {
     const supabase = await createClient();
     const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
 
     if (authError || !authUser) return null;
 
-    let { data: dbUser, error } = await adminDb
-        .from("users")
-        .select("*")
-        .eq("email", authUser.email)
-        .maybeSingle();
+    let targetTable = "users";
+    let { data: dbUser, error } = await findUserByEmailOrId("users", authUser);
 
     // FALLBACK: Check old_users table
     if (!dbUser && !error) {
         console.log("[Auth Helpers] User not in 'users', checking 'old_users' for:", authUser.email);
-        const { data: oldUser, error: oldError } = await adminDb
-            .from("old_users")
-            .select("*")
-            .eq("email", authUser.email)
-            .maybeSingle();
-        
+        const { data: oldUser, error: oldError } = await findUserByEmailOrId("old_users", authUser);
+
         if (oldUser) {
             console.log("[Auth Helpers] Found user in 'old_users' table.");
             dbUser = oldUser;
+            targetTable = "old_users";
         } else if (oldError) {
             console.warn("[Auth Helpers] Error checking 'old_users':", oldError.message);
         }
     }
 
-    // Admin emails whitelist
-    const ADMIN_EMAILS = ['nadeemalikalhoro310@gmail.com'];
-
     if (error) {
         console.error("[Auth Helpers] Database user fetch error:", error.message);
         // Fallback for admins if DB is totally down/failing
-        const isAdmin = authUser.email && ADMIN_EMAILS.includes(authUser.email.toLowerCase());
-        if (isAdmin) {
+        if (isAdminEmail(authUser.email)) {
             console.log("[Auth Helpers] Emergency Admin fallback for:", authUser.email);
             return { ...authUser, role: 'admin', bypassDb: true };
         }
         return null;
     }
 
-    // Update IP if missing or changed
-    if (dbUser && ipAddress && ipAddress !== 'unknown' && dbUser.ip_address !== ipAddress) {
-        const targetTable = dbUser.id ? (await adminDb.from("users").select('id').eq('id', dbUser.id).maybeSingle()).data ? "users" : "old_users" : "users";
-        console.log(`[Auth Helpers] Updating IP for ${dbUser.email} in ${targetTable}: ${dbUser.ip_address} -> ${ipAddress}`);
-        adminDb.from(targetTable).update({ ip_address: ipAddress }).eq("id", dbUser.id).then(({ error }) => {
-            if (error) console.error(`[Auth Helpers] Failed to update user IP in ${targetTable}:`, error.message);
-        });
-        dbUser.ip_address = ipAddress;
+    if (dbUser) {
+        return await syncUserFields(dbUser, targetTable, authUser, ipAddress);
     }
 
     if (!dbUser) {
         console.log("[Auth Helpers] No DB user found for:", authUser.email, "Creating new record...");
 
-        let referralCode;
-        let codeUnique = false;
-        let attempts = 0;
-
-        while (!codeUnique && attempts < 5) {
-            referralCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-            const { count } = await adminDb.from("users").select('*', { count: 'exact', head: true }).eq('referral_code', referralCode);
-            if (count === 0) codeUnique = true;
-            attempts++;
-        }
+        const referralCode = await generateUniqueReferralCode();
 
         // ANTI-MULTI-ACCOUNT CHECK
         let isFlagged = false;
@@ -87,7 +142,7 @@ export async function getAuthenticatedUser(ipAddress = null) {
             email: authUser.email,
             name: authUser.user_metadata?.full_name || authUser.user_metadata?.name || authUser.email.split('@')[0],
             full_name: authUser.user_metadata?.full_name || authUser.user_metadata?.name || "",
-            role: (authUser.email && ADMIN_EMAILS.includes(authUser.email.toLowerCase())) ? "admin" : "user",
+            role: isAdminEmail(authUser.email) ? "admin" : "user",
             package: isFlagged ? "banned" : "free",
             coins: isFlagged ? 0 : 1, // 0 coins for banned users
             referral_code: referralCode,
@@ -119,13 +174,12 @@ export async function getAuthenticatedUser(ipAddress = null) {
 
         if (createError) {
             console.error("[Auth Helpers] CRITICAL: Failed to create user record:", createError.message, createError.details);
-            // One last attempt: Check if user was created by a trigger/race condition
-            const { data: checkAgain } = await adminDb.from("users").select("*").eq("email", authUser.email).maybeSingle();
+            // One last attempt: Check if user was created by a trigger/race condition (by email or id)
+            const { data: checkAgain } = await findUserByEmailOrId("users", authUser);
             if (checkAgain) {
-                dbUser = checkAgain;
+                dbUser = await syncUserFields(checkAgain, "users", authUser, ipAddress);
             } else {
-                const isAdmin = authUser.email && ADMIN_EMAILS.includes(authUser.email.toLowerCase());
-                if (isAdmin) return { ...authUser, role: 'admin', bypassDb: true };
+                if (isAdminEmail(authUser.email)) return { ...authUser, role: 'admin', bypassDb: true };
                 return null;
             }
         } else {
@@ -151,58 +205,7 @@ export async function getAuthenticatedUser(ipAddress = null) {
         } catch (cookieErr) {
             console.warn("[Auth Helpers] Could not process referral in OAuth signup:", cookieErr.message);
         }
-    } else if (!dbUser.referral_code) {
-        // Migration: Ensure existing users have a referral code
-        let newCode;
-        let isUnique = false;
-        let attempts = 0;
-
-        while (!isUnique && attempts < 5) {
-            newCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-            // Check for uniqueness
-            const { count } = await adminDb
-                .from("users")
-                .select("*", { count: 'exact', head: true })
-                .eq("referral_code", newCode);
-
-            if (count === 0) isUnique = true;
-            attempts++;
-        }
-
-        console.log(`[Auth Helpers] Generating missing referral code for ${dbUser.email}: ${newCode}`);
-
-        // Use both id and email for update to be safe, but fallback to email if id is problematic
-        const { data: updatedUser, error: updateErr } = await adminDb
-            .from("users")
-            .update({ referral_code: newCode })
-            .or(`id.eq.${dbUser.id},email.eq.${dbUser.email}`)
-            .select("*")
-            .single();
-
-        if (updateErr) {
-            console.error("[Auth Helpers] CRITICAL: Failed to persist missing referral code for:", dbUser.email, "Error:", updateErr.message);
-
-            // Try updating by email only as a last resort
-            const { data: retryUser, error: retryErr } = await adminDb
-                .from("users")
-                .update({ referral_code: newCode })
-                .eq("email", dbUser.email)
-                .select("*")
-                .single();
-
-            if (retryErr) {
-                console.error("[Auth Helpers] CRITICAL: Email fallback update also failed:", retryErr.message);
-                dbUser.referral_code = newCode;
-            } else {
-                console.log("[Auth Helpers] Successfully persisted referral code via email fallback for:", retryUser.email);
-                dbUser = retryUser;
-            }
-        } else if (updatedUser) {
-            console.log("[Auth Helpers] Successfully persisted referral code for:", updatedUser.email);
-            dbUser = updatedUser;
-        }
     }
-
 
     return dbUser;
 }

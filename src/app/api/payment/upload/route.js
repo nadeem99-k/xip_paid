@@ -68,20 +68,28 @@ export async function POST(req) {
             }
         }
 
-        const { error: dbError } = await adminDb
+        const paymentRow = {
+            user_id: user.id,
+            amount: parseFloat(amount),
+            currency: 'PKR',
+            method: method,
+            proof_url: publicUrl,
+            status: 'pending',
+            package: packageType,
+            ...(promoCode ? { promo_code: promoCode } : {})
+        };
+
+        let { error: dbError } = await adminDb
             .from("payments")
-            .insert([
-                {
-                    user_id: user.id,
-                    amount: parseFloat(amount),
-                    currency: 'PKR',
-                    method: method,
-                    proof_url: publicUrl,
-                    status: 'pending',
-                    package: packageType,
-                    promo_code: promoCode
-                }
-            ]);
+            .insert([paymentRow]);
+
+        // Fallback if the payments table doesn't have the optional promo_code column yet
+        if (dbError?.code === 'PGRST204' && dbError?.message?.includes('promo_code')) {
+            console.warn("payments.promo_code column missing in DB; inserting payment without promo_code.");
+            const { promo_code: _omit, ...fallbackRow } = paymentRow;
+            const retry = await adminDb.from("payments").insert([fallbackRow]);
+            dbError = retry.error;
+        }
 
         if (dbError) throw dbError;
 

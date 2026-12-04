@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { generateImage as generateImageGradio } from "@/lib/gradio";
-import { generateImage as generateImageDeapi } from "@/lib/deapi";
+import { generateImage as generateImageAgnes } from "@/lib/agnes";
 import { supabase as adminDb } from "@/lib/supabase";
 import { sendGenerationAlert, sendGenerationResult } from "@/lib/telegram";
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
@@ -75,11 +75,35 @@ export async function POST(req) {
         }
 
         let resultUrls;
+        let usedProvider = provider;
+        let usedModel = model || (provider === "agnes" ? "agnes-image-2.5-flash" : "Gradio Pool");
         try {
-            if (provider === "deapi") {
-                resultUrls = await generateImageDeapi(prompt, buffer, mode, model);
+            if (provider === "agnes") {
+                try {
+                    resultUrls = await generateImageAgnes(prompt, buffer, mode, model);
+                } catch (agnesErr) {
+                    console.warn("Agnes AI failed, falling back to Gradio Pool:", agnesErr.message);
+                    try {
+                        resultUrls = await generateImageGradio(prompt, buffer, mode);
+                        usedProvider = "gradio";
+                        usedModel = "Gradio Pool (Fallback)";
+                    } catch (gradioErr) {
+                        throw new Error(`${agnesErr.message} | Fallback failed: ${gradioErr.message}`);
+                    }
+                }
             } else {
-                resultUrls = await generateImageGradio(prompt, buffer, mode);
+                try {
+                    resultUrls = await generateImageGradio(prompt, buffer, mode);
+                } catch (gradioErr) {
+                    console.warn("Gradio Pool failed, falling back to Agnes AI:", gradioErr.message);
+                    try {
+                        resultUrls = await generateImageAgnes(prompt, buffer, mode, model);
+                        usedProvider = "agnes";
+                        usedModel = model || "agnes-image-2.5-flash";
+                    } catch (agnesErr) {
+                        throw new Error(`${gradioErr.message} | Fallback failed: ${agnesErr.message}`);
+                    }
+                }
             }
         } finally {
             // Always release the slot, even if generation fails
@@ -97,21 +121,33 @@ export async function POST(req) {
 
             for (const url of resultUrls) {
                 try {
-                    // Download the image
-                    const response = await fetch(url);
-                    if (!response.ok) throw new Error(`Failed to fetch generated image: ${response.statusText}`);
-                    const imageBlob = await response.blob();
-                    const imageBuffer = Buffer.from(await imageBlob.arrayBuffer());
+                    let imageBuffer;
+                    let contentType;
+                    let extension = 'png';
 
-                    // Determine file extension
-                    const extension = url.split('.').pop().split('?')[0] || 'webp';
+                    if (url.startsWith('data:')) {
+                        const match = url.match(/^data:([^;]+);base64,(.+)$/);
+                        if (!match) throw new Error('Invalid data URI returned by provider');
+                        contentType = match[1];
+                        extension = contentType.split('/')[1]?.split('+')[0] || 'png';
+                        imageBuffer = Buffer.from(match[2], 'base64');
+                    } else {
+                        const response = await fetch(url);
+                        if (!response.ok) throw new Error(`Failed to fetch generated image: ${response.statusText}`);
+                        const imageBlob = await response.blob();
+                        imageBuffer = Buffer.from(await imageBlob.arrayBuffer());
+                        const rawExt = url.split('.').pop()?.split('?')[0]?.toLowerCase();
+                        extension = ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(rawExt) ? rawExt : 'png';
+                        contentType = imageBlob.type || `image/${extension}`;
+                    }
+
                     const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${extension}`;
 
                     // Upload to Supabase Storage
                     const { error: uploadError } = await adminDb.storage
                         .from('generated_images')
                         .upload(fileName, imageBuffer, {
-                            contentType: imageBlob.type || `image/${extension}`,
+                            contentType,
                             upsert: true
                         });
 
@@ -143,8 +179,8 @@ export async function POST(req) {
                         prompt: prompt || "Visual transformation",
                         image_url: processedUrls[0],
                         mode: mode,
-                        provider: provider,
-                        model: model || (provider === "deapi" ? "Flux_2_Klein_4B_BF16" : "Gradio Pool"),
+                        provider: usedProvider,
+                        model: usedModel,
                     }
                 ])
                 .select("id")

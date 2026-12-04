@@ -5,7 +5,7 @@
 -- Create api_keys table
 CREATE TABLE IF NOT EXISTS api_keys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    provider TEXT NOT NULL, -- 'deapi', 'gradio', etc.
+    provider TEXT NOT NULL, -- 'agnes', 'gradio', etc.
     key_name TEXT NOT NULL,
     api_key TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active', -- 'active', 'expired', 'invalid', 'rate_limited'
@@ -59,5 +59,5 @@ CREATE TRIGGER update_api_key_usage_updated_at BEFORE UPDATE ON api_key_usage
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- Insert comment for documentation
-COMMENT ON TABLE api_keys IS 'Stores API keys for various providers (DeAPI, Gradio, etc.) with usage limits and status tracking';
+COMMENT ON TABLE api_keys IS 'Stores API keys for various providers (Agnes AI, Gradio, etc.) with usage limits and status tracking';
 COMMENT ON TABLE api_key_usage IS 'Tracks daily usage statistics for each API key';

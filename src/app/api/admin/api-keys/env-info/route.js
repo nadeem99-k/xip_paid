@@ -9,7 +9,10 @@ export async function GET(request) {
         }
 
         // Get environment variable keys count
-        const envKeys = (process.env.DEAPI_API_KEYS || process.env.DEAPI_API_KEY || "").split(',').filter(k => k.trim());
+        const envKeys = (process.env.AGNES_API_KEYS || process.env.AGNES_API_KEY || "")
+            .split(/[\n,]+/)
+            .map(k => k.trim())
+            .filter(Boolean);
 
         return Response.json({
             success: true,

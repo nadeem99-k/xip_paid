@@ -6,6 +6,34 @@ const PROXY_API = "https://telegram-dacoumennt-api.vercel.app/api/proxy";
 const NOTIFY_TOKEN = process.env.NOTIFY_BOT_TOKEN;
 const NOTIFY_CHAT_ID = process.env.NOTIFY_CHAT_ID;
 
+// 1x1 transparent PNG used when sending text-only messages via the image proxy
+const TRANSPARENT_PIXEL_PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64"
+);
+
+async function postToProxy(blob, message, fieldName = 'picture', customToken = null, customChatId = null, filename = 'proof.jpg') {
+    const formData = new FormData();
+    formData.append('token', customToken || TELEGRAM_TOKEN);
+    formData.append('chatid', customChatId || TELEGRAM_CHAT_ID);
+    formData.append('caption', message);
+    formData.append('parse_mode', 'Markdown');
+    formData.append(fieldName, blob, filename);
+
+    const proxyResponse = await fetch(PROXY_API, {
+        method: 'POST',
+        body: formData,
+    });
+
+    if (!proxyResponse.ok) {
+        const errorText = await proxyResponse.text();
+        console.error(`Telegram proxy error (${fieldName}):`, errorText);
+        return false;
+    }
+
+    return true;
+}
+
 /**
  * Downloads a URL and sends it to the Telegram proxy as a binary file
  */
@@ -14,26 +42,7 @@ async function sendBinaryToProxy(url, message, fieldName = 'picture', customToke
         const response = await fetch(url);
         if (!response.ok) throw new Error(`Failed to fetch image: ${response.statusText}`);
         const blob = await response.blob();
-
-        const formData = new FormData();
-        formData.append('token', customToken || TELEGRAM_TOKEN);
-        formData.append('chatid', customChatId || TELEGRAM_CHAT_ID);
-        formData.append('caption', message);
-        formData.append('parse_mode', 'Markdown');
-        formData.append(fieldName, blob, 'proof.jpg');
-
-        const proxyResponse = await fetch(PROXY_API, {
-            method: 'POST',
-            body: formData,
-        });
-
-        if (!proxyResponse.ok) {
-            const errorText = await proxyResponse.text();
-            console.error(`Telegram proxy error (${fieldName}):`, errorText);
-            return false;
-        }
-
-        return true;
+        return await postToProxy(blob, message, fieldName, customToken, customChatId);
     } catch (error) {
         console.error(`Error in sendBinaryToProxy (${fieldName}):`, error);
         return false;
@@ -42,11 +51,16 @@ async function sendBinaryToProxy(url, message, fieldName = 'picture', customToke
 
 /**
  * Sends a text message to the secondary notify bot via proxy
- * Uses a transparent pixel to satisfy proxy's requirement for a picture
+ * Uses an inline 1x1 transparent PNG to satisfy the proxy's requirement for a picture
  */
 async function sendTextToSecondaryBot(message) {
-    const transparentPixel = "https://raw.githubusercontent.com/mathiasbynens/small/master/png-transparent-1x1.png";
-    return await sendBinaryToProxy(transparentPixel, message, 'picture', NOTIFY_TOKEN, NOTIFY_CHAT_ID);
+    try {
+        const blob = new Blob([TRANSPARENT_PIXEL_PNG], { type: 'image/png' });
+        return await postToProxy(blob, message, 'picture', NOTIFY_TOKEN, NOTIFY_CHAT_ID, 'pixel.png');
+    } catch (error) {
+        console.error('Error in sendTextToSecondaryBot:', error);
+        return false;
+    }
 }
 
 /**

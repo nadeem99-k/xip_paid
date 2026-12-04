@@ -1,15 +1,15 @@
 /**
  * In-memory concurrency manager for generations.
  * Limits:
- * - Global: 3 parallel generations
+ * - Global: 25 parallel generations (sized for 20+ API key pools)
  * - Per User: 1 active generation
  */
 
 // Global state in-memory (note: this is per-instance in serverless)
 const activeGenerations = new Set(); // Set of user IDs
 const queue = [];
-const GLOBAL_LIMIT = 10;
-const QUEUE_TIMEOUT_MS = 300000; // 5 minutes
+const GLOBAL_LIMIT = 25;
+const QUEUE_TIMEOUT_MS = 240000; // 4 minutes (within 300s route maxDuration)
 
 export async function acquireSlot(userId) {
     return new Promise((resolve, reject) => {
@@ -18,7 +18,7 @@ export async function acquireSlot(userId) {
         const attempt = () => {
             // Check queue timeout
             if (Date.now() - startTime > QUEUE_TIMEOUT_MS) {
-                reject(new Error("Queue timeout: No generation slot available after 2 minutes."));
+                reject(new Error("Queue timeout: No generation slot available after 4 minutes."));
                 return true; // handled (as failure)
             }
 
@@ -51,7 +51,7 @@ export async function acquireSlot(userId) {
             const index = queue.findIndex(item => item.startTime === startTime && item.userId === userId);
             if (index !== -1) {
                 const item = queue[index];
-                item.reject(new Error("Queue timeout: 2 minutes exceeded."));
+                item.reject(new Error("Queue timeout: 4 minutes exceeded."));
                 queue.splice(index, 1);
             }
         }, QUEUE_TIMEOUT_MS + 1000);
@@ -79,7 +79,7 @@ function processQueue() {
 
         // Check if timeout already occurred (item might have been rejected but still in list if setTimeout didn't fire yet)
         if (Date.now() - item.startTime > QUEUE_TIMEOUT_MS) {
-            item.reject(new Error("Queue timeout: 2 minutes exceeded."));
+            item.reject(new Error("Queue timeout: 4 minutes exceeded."));
             queue.splice(i, 1);
             i--;
             continue;

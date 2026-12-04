@@ -1,35 +1,29 @@
-import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
+import { supabase } from "@/lib/supabase";
 
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-);
-
+const AGNES_BASE_URL = (process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com/v1').replace(/\/$/, '');
 const FALLBACK_COST_PER_IMAGE = 0.035;
 
 export async function GET() {
     try {
-        // ✅ Real admin auth check
         const user = await getAuthenticatedUser();
         if (!user || user.role !== 'admin') {
             return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
         }
-        // Fetch cost per image from settings
+
         const { data: settings } = await supabase
-            .from('settings')
+            .from('system_settings')
             .select('value')
-            .eq('key', 'deapi_cost_per_image')
-            .single();
+            .eq('key', 'agnes_cost_per_image')
+            .maybeSingle();
 
         const costPerImage = settings ? parseFloat(settings.value) : FALLBACK_COST_PER_IMAGE;
 
-        // Fetch all enabled DeAPI keys
         const { data: keys, error: keysError } = await supabase
             .from('api_keys')
             .select('id, api_key, provider')
-            .eq('provider', 'deapi')
+            .eq('provider', 'agnes')
             .eq('is_enabled', true);
 
         if (keysError) {
@@ -37,36 +31,49 @@ export async function GET() {
             return NextResponse.json({ success: false, error: 'Failed to fetch API keys' }, { status: 500 });
         }
 
-        const balancePromises = keys.map(async (key) => {
+        const balancePromises = (keys || []).map(async (key) => {
             try {
-                const response = await fetch('https://api.deapi.ai/api/v1/client/balance', {
-                    method: 'GET',
-                    headers: {
-                        'accept': 'application/json',
-                        'Authorization': `Bearer ${key.api_key}`
-                    }
-                });
+                const headers = {
+                    'accept': 'application/json',
+                    'Authorization': `Bearer ${key.api_key}`
+                };
 
-                if (response.ok) {
-                    const data = await response.json();
-                    const balance = data.data?.balance ?? data.balance ?? data.data?.credits ?? data.credits;
-                    if (balance === undefined || balance === null) {
-                        console.warn(`[Balance] Key ${key.id}: Balance field not found in DeAPI response. Raw:`, JSON.stringify(data).slice(0, 100));
-                    }
-                    const safeBalance = balance ?? 0;
+                const [subRes, usageRes] = await Promise.all([
+                    fetch(`${AGNES_BASE_URL}/dashboard/billing/subscription`, { method: 'GET', headers }),
+                    fetch(`${AGNES_BASE_URL}/dashboard/billing/usage`, { method: 'GET', headers })
+                ]);
+
+                if (!subRes.ok) {
                     return {
                         id: key.id,
-                        balance: safeBalance,
-                        images_left: Math.floor(safeBalance / costPerImage),
-                        success: true
-                    };
-                } else {
-                    return {
-                        id: key.id,
-                        error: `Status ${response.status}`,
+                        error: `Status ${subRes.status}`,
                         success: false
                     };
                 }
+
+                const subData = await subRes.json();
+                const usageData = usageRes.ok ? await usageRes.json() : {};
+                const hardLimit = Number(subData.hard_limit_usd ?? subData.soft_limit_usd);
+                const totalUsageUsd = Number(usageData.total_usage || 0) / 100;
+
+                if (!Number.isFinite(hardLimit) || hardLimit >= 1000000) {
+                    return {
+                        id: key.id,
+                        balance: null,
+                        unlimited: true,
+                        images_left: null,
+                        success: true
+                    };
+                }
+
+                const remaining = Math.max(0, hardLimit - totalUsageUsd);
+                return {
+                    id: key.id,
+                    balance: remaining,
+                    unlimited: false,
+                    images_left: costPerImage > 0 ? Math.floor(remaining / costPerImage) : 0,
+                    success: true
+                };
             } catch (error) {
                 return {
                     id: key.id,
