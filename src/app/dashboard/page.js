@@ -516,7 +516,7 @@ function DashboardContent() {
         // Check for sufficient coins
         const cost = selectedMode === 'nude' ? 6 : 2;
         if ((displayUser?.coins || 0) < cost) {
-            alert(`Insufficient credits. ${selectedMode === 'nude' ? 'Nude' : (selectedMode === 'remover' ? 'Remover' : 'Bikini')} mode requires ${cost} coins. Redirecting to plans...`);
+            alert(`Insufficient credits. ${selectedMode === 'nude' ? 'Nude' : (selectedMode === 'remover' ? 'Mask Eraser' : 'Bikini')} mode requires ${cost} coins. Redirecting to plans...`);
             router.push('/pricing');
             return;
         }
@@ -893,7 +893,7 @@ function DashboardContent() {
                                             >
                                                 <span className="text-2xl">🧼</span>
                                                 <div className="text-center">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Remover Mode</p>
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Mask Eraser</p>
                                                     <p className="text-[8px] font-bold text-blue-600">Clean Face • 2 Coins</p>
                                                 </div>
                                             </button>
@@ -1291,7 +1291,7 @@ function DashboardContent() {
                                             <div className="absolute inset-x-0 bottom-0 p-6 bg-gradient-to-t from-blue-950/90 to-transparent translate-y-full group-hover:translate-y-0 transition-transform">
                                                 <div className="flex justify-between items-start mb-2">
                                                     <div>
-                                                        <p className="text-[9px] font-black text-white/50 uppercase tracking-widest">{item.mode} Mode</p>
+                                                        <p className="text-[9px] font-black text-white/50 uppercase tracking-widest">{item.mode === 'remover' ? 'Mask Eraser' : `${item.mode} Mode`}</p>
                                                         <p className="text-[7px] text-blue-400 font-bold uppercase tracking-widest">
                                                             {getCleanName('providers', item.provider)} • {item.provider === 'agnes' ? getCleanName('models', item.model) : 'Standard AI'}
                                                         </p>
