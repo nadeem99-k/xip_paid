@@ -31,6 +31,8 @@ function DashboardContent() {
     const [isGenerating, setIsGenerating] = useState(false);
     const [elapsedSeconds, setElapsedSeconds] = useState(0);
     const [genError, setGenError] = useState('');
+    const [genRetryable, setGenRetryable] = useState(false);
+    const [retryCooldown, setRetryCooldown] = useState(0);
     const [activeTab, setActiveTab] = useState('studio');
     const [history, setHistory] = useState([]);
     const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -110,6 +112,14 @@ function DashboardContent() {
         }, 100);
         return () => clearInterval(timer);
     }, [isGenerating]);
+
+    useEffect(() => {
+        if (retryCooldown <= 0) return;
+        const timer = setInterval(() => {
+            setRetryCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [retryCooldown]);
 
     useEffect(() => {
         if (inputImage) {
@@ -510,28 +520,65 @@ function DashboardContent() {
     }
 
 
+    const optimizeUploadImage = async (file, maxSide = 1536) => {
+        if (!file || typeof window === 'undefined') return file;
+        // Skip small files that are already lightweight
+        if (file.size <= 1.2 * 1024 * 1024) return file;
+
+        try {
+            const bitmap = await createImageBitmap(file);
+            const { width, height } = bitmap;
+            const longest = Math.max(width, height);
+            const scale = longest > maxSide ? maxSide / longest : 1;
+            const targetW = Math.max(1, Math.round(width * scale));
+            const targetH = Math.max(1, Math.round(height * scale));
+
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+            bitmap.close?.();
+
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.90));
+            if (blob && blob.size < file.size) {
+                return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
+            }
+            return file;
+        } catch {
+            return file;
+        }
+    };
+
     const handleGenerate = async (e) => {
         if (e) e.preventDefault();
 
         // Check for sufficient coins
-        const cost = selectedMode === 'nude' ? 6 : 2;
+        const cost = selectedMode === 'nude' ? 6 : (selectedMode === 'enhance' ? 1 : 2);
         if ((displayUser?.coins || 0) < cost) {
-            alert(`Insufficient credits. ${selectedMode === 'nude' ? 'Nude' : (selectedMode === 'remover' ? 'Mask Eraser' : 'Bikini')} mode requires ${cost} coins. Redirecting to plans...`);
+            const modeLabel = selectedMode === 'nude'
+                ? 'Nude'
+                : (selectedMode === 'remover' ? 'Mask Eraser' : (selectedMode === 'enhance' ? 'HD Color & Clear' : 'Bikini'));
+            alert(`Insufficient credits. ${modeLabel} mode requires ${cost} coin${cost === 1 ? '' : 's'}. Redirecting to plans...`);
             router.push('/pricing');
             return;
         }
 
         if (!inputImage) {
             setGenError("Please upload a source image.");
+            setGenRetryable(false);
             return;
         }
         setGenError("");
+        setGenRetryable(false);
+        setRetryCooldown(0);
         setIsGenerating(true);
         setGeneratedImages([]);
 
+        const preparedImage = await optimizeUploadImage(inputImage);
         const formData = new FormData();
         formData.append("prompt", prompt);
-        formData.append("image", inputImage);
+        formData.append("image", preparedImage);
         formData.append("mode", selectedMode);
         formData.append("provider", provider);
         formData.append("model", selectedModel);
@@ -567,11 +614,16 @@ function DashboardContent() {
                 if (data.error && data.error.includes("Daily limit reached")) {
                     setShowLimitModal(true);
                 } else {
-                    setGenError(data.error || "Generation failed.");
+                    const isRetryable = data.retryable !== false && res.status !== 422;
+                    setGenError(data.error || "Please wait a moment and try again.");
+                    setGenRetryable(isRetryable);
+                    if (isRetryable) setRetryCooldown(4);
                 }
             }
         } catch (err) {
-            setGenError("Network sync failure. Please retry.");
+            setGenError("Connection hiccup — please wait a few seconds and try again. No coins were deducted.");
+            setGenRetryable(true);
+            setRetryCooldown(4);
         } finally {
             setIsGenerating(false);
         }
@@ -588,16 +640,23 @@ function DashboardContent() {
 
         if (!fsSource || !fsTarget) {
             setGenError("Please upload both a source face and a target image.");
+            setGenRetryable(false);
             return;
         }
         
         setGenError("");
+        setGenRetryable(false);
+        setRetryCooldown(0);
         setIsSwapping(true);
         setFsResult(null);
 
+        const [preparedSource, preparedTarget] = await Promise.all([
+            optimizeUploadImage(fsSource),
+            optimizeUploadImage(fsTarget),
+        ]);
         const formData = new FormData();
-        formData.append("source_image", fsSource);
-        formData.append("target_image", fsTarget);
+        formData.append("source_image", preparedSource);
+        formData.append("target_image", preparedTarget);
 
         try {
             const res = await fetch('/api/faceswap', {
@@ -626,11 +685,16 @@ function DashboardContent() {
                 if (data.error && data.error.includes("Daily limit reached")) {
                     setShowLimitModal(true);
                 } else {
-                    setGenError(data.error || "Face swap failed.");
+                    const isRetryable = data.retryable !== false && res.status !== 422;
+                    setGenError(data.error || "Please wait a moment and try again.");
+                    setGenRetryable(isRetryable);
+                    if (isRetryable) setRetryCooldown(4);
                 }
             }
         } catch (err) {
-            setGenError("Network sync failure. Please retry.");
+            setGenError("Connection hiccup — please wait a few seconds and try again. No coins were deducted.");
+            setGenRetryable(true);
+            setRetryCooldown(4);
         } finally {
             setIsSwapping(false);
         }
@@ -897,6 +961,17 @@ function DashboardContent() {
                                                     <p className="text-[8px] font-bold text-blue-600">Clean Face • 2 Coins</p>
                                                 </div>
                                             </button>
+                                            <button
+                                                onClick={() => setSelectedMode('enhance')}
+                                                disabled={(displayUser?.coins || 0) < 1}
+                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${(displayUser?.coins || 0) < 1 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'enhance' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
+                                            >
+                                                <span className="text-2xl">🌈</span>
+                                                <div className="text-center">
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">HD Color & Clear</p>
+                                                    <p className="text-[8px] font-bold text-blue-600">Sharp & Colorful • 1 Coin</p>
+                                                </div>
+                                            </button>
                                         </div>
                                     </div>
 
@@ -955,11 +1030,13 @@ function DashboardContent() {
                                                             <span className="text-xs font-black text-blue-950 tracking-tight">
                                                                 {elapsedSeconds < 2.5
                                                                     ? 'Starting AI Process...'
-                                                                    : elapsedSeconds < 8
+                                                                    : elapsedSeconds < 10
                                                                     ? 'Creating Your Image...'
-                                                                    : elapsedSeconds < 18
+                                                                    : elapsedSeconds < 25
                                                                     ? 'Refining Photo Details...'
-                                                                    : 'Finalizing HD Result...'}
+                                                                    : elapsedSeconds < 55
+                                                                    ? 'High Traffic — Using Backup AI Server...'
+                                                                    : 'Almost Done — Finishing HD Result...'}
                                                             </span>
                                                         </div>
                                                         <span className="px-2.5 py-1 rounded-xl bg-blue-950 text-white font-mono text-[11px] font-black tabular-nums shadow-sm">
@@ -1003,7 +1080,29 @@ function DashboardContent() {
                                         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-[1500ms]"></div>
                                     </button>
 
-                                    {genError && <p className="text-red-500 text-[10px] font-black uppercase tracking-widest text-center animate-shake">{genError}</p>}
+                                    {genError && (
+                                        genRetryable ? (
+                                            <div className="p-5 rounded-2xl bg-amber-50/80 border border-amber-200/80 text-amber-950 text-center space-y-3 shadow-sm">
+                                                <div className="flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider text-amber-700">
+                                                    <span>⏳</span>
+                                                    <span>Please Wait & Try Again</span>
+                                                </div>
+                                                <p className="text-xs font-semibold text-amber-900/80 leading-relaxed">{genError}</p>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleGenerate}
+                                                    disabled={isGenerating || retryCooldown > 0}
+                                                    className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all disabled:opacity-50"
+                                                >
+                                                    {retryCooldown > 0 ? `Wait ${retryCooldown}s...` : 'Try Again Now 🔄'}
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <div className="p-4 rounded-2xl bg-red-50 border border-red-100 text-red-600 text-xs font-bold text-center leading-relaxed">
+                                                {genError}
+                                            </div>
+                                        )
+                                    )}
                                 </div>
 
                                 {/* Right Side: Display */}
@@ -1222,7 +1321,29 @@ function DashboardContent() {
                                         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-[1500ms]"></div>
                                     </button>
                                     
-                                    {genError && <p className="text-red-500 text-[10px] font-black uppercase tracking-widest text-center animate-shake">{genError}</p>}
+                                    {genError && (
+                                        genRetryable ? (
+                                            <div className="p-5 rounded-2xl bg-amber-50/80 border border-amber-200/80 text-amber-950 text-center space-y-3 shadow-sm">
+                                                <div className="flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider text-amber-700">
+                                                    <span>⏳</span>
+                                                    <span>Please Wait & Try Again</span>
+                                                </div>
+                                                <p className="text-xs font-semibold text-amber-900/80 leading-relaxed">{genError}</p>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleFaceSwap}
+                                                    disabled={isSwapping || retryCooldown > 0}
+                                                    className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all disabled:opacity-50"
+                                                >
+                                                    {retryCooldown > 0 ? `Wait ${retryCooldown}s...` : 'Try Again Now 🔄'}
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <div className="p-4 rounded-2xl bg-red-50 border border-red-100 text-red-600 text-xs font-bold text-center leading-relaxed">
+                                                {genError}
+                                            </div>
+                                        )
+                                    )}
                                 </div>
 
                                 {/* Right Side: Display */}
@@ -1291,7 +1412,7 @@ function DashboardContent() {
                                             <div className="absolute inset-x-0 bottom-0 p-6 bg-gradient-to-t from-blue-950/90 to-transparent translate-y-full group-hover:translate-y-0 transition-transform">
                                                 <div className="flex justify-between items-start mb-2">
                                                     <div>
-                                                        <p className="text-[9px] font-black text-white/50 uppercase tracking-widest">{item.mode === 'remover' ? 'Mask Eraser' : `${item.mode} Mode`}</p>
+                                                        <p className="text-[9px] font-black text-white/50 uppercase tracking-widest">{item.mode === 'remover' ? 'Mask Eraser' : item.mode === 'enhance' ? 'HD Color & Clear' : `${item.mode} Mode`}</p>
                                                         <p className="text-[7px] text-blue-400 font-bold uppercase tracking-widest">
                                                             {getCleanName('providers', item.provider)} • {item.provider === 'agnes' ? getCleanName('models', item.model) : 'Standard AI'}
                                                         </p>

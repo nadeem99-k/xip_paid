@@ -34,6 +34,17 @@ export function buildGenerationPrompt(userPrompt, mode) {
         );
     }
 
+    if (mode === 'enhance') {
+        const customDetail = cleanPrompt ? ` Also apply this styling preference: ${cleanPrompt}.` : '';
+        return (
+            `Completely clean, deblur, upscale, and remaster this entire photograph into razor-sharp 8K Ultra-HD DSLR studio quality with rich, vibrant, punchy true-to-life colors. ` +
+            `Eliminate 100% of blur, motion shake, grain, sensor noise, JPEG pixelation, fog, haze, dark muddy shadows, and dull washed-out tones. ` +
+            `Restore ultra-clean, crisp micro-details everywhere: sparkling clear eyes and eyelashes, natural clean skin clarity, sharp individual hair strands, crisp clothing fabric texture, and spotless high-definition background clarity. ` +
+            `Apply bright, balanced HDR studio lighting, clean contrast, vivid colorful saturation, and glowing natural tones so the whole photo looks freshly shot on a flagship full-frame camera.${customDetail} ` +
+            `Keep the person's exact facial identity, expression, pose, outfit, framing, and background composition 100% faithful without altering who they are.`
+        );
+    }
+
     return cleanPrompt
         ? `${cleanPrompt}. ${preservationBase}`
         : `Enhance the photograph naturally while keeping the person, outfit, pose, lighting, and background faithful to the original image.`;

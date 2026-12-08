@@ -4,6 +4,19 @@ import { getAuthenticatedUser } from "@/lib/auth-helpers";
 
 export const dynamic = 'force-dynamic';
 
+function normalizeGenerationRows(rows = []) {
+    return (rows || []).map((row) => {
+        if (typeof row?.prompt === 'string' && row.prompt.startsWith('[HD Color & Clear] ')) {
+            return {
+                ...row,
+                mode: 'enhance',
+                prompt: row.prompt.replace('[HD Color & Clear] ', '')
+            };
+        }
+        return row;
+    });
+}
+
 export async function GET() {
     try {
         const user = await getAuthenticatedUser();
@@ -35,10 +48,10 @@ export async function GET() {
                 .order("timestamp", { ascending: false });
 
             if (errAlt) throw errAlt;
-            return NextResponse.json({ success: true, generations: genAlt });
+            return NextResponse.json({ success: true, generations: normalizeGenerationRows(genAlt) });
         }
 
-        return NextResponse.json({ success: true, generations });
+        return NextResponse.json({ success: true, generations: normalizeGenerationRows(generations) });
     } catch (error) {
         console.error("Admin generations fetch error:", error);
         return NextResponse.json({ error: error.message }, { status: 500 });

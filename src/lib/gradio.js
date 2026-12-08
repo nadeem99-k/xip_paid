@@ -9,7 +9,8 @@ const SPACE_POOL = [
     { id: "Akjava/flux1-schnell-img2img", name: "Flux-Schnell-Img2Img", type: "flux1_schnell", endpoint: "/process_images" },
 ];
 
-const SPACE_TIMEOUT_MS = 45000;
+const SPACE_TIMEOUT_MS = 85000; // 85s per round so HF ZeroGPU queue + cold start can finish
+const TOTAL_GRADIO_BUDGET_MS = 115000; // Total budget across HF token/anon attempts
 const TOKEN_CACHE_TTL_MS = 15000;
 
 // In-memory cooldown & load-balancing state for HF tokens and Spaces
@@ -149,7 +150,7 @@ function extractImageUrls(data, clientRoot) {
     return [...new Set(results)];
 }
 
-async function runSpacePrediction(space, finalPrompt, initImgBuffer, mode, hfToken) {
+async function runSpacePrediction(space, finalPrompt, initImgBuffer, mode, hfToken, timeoutMs = SPACE_TIMEOUT_MS) {
     const runAll = async () => {
         // @gradio/client v2 expects `token` (not `hf_token`)
         const connectOpts = hfToken ? { token: hfToken } : undefined;
@@ -175,7 +176,9 @@ async function runSpacePrediction(space, finalPrompt, initImgBuffer, mode, hfTok
             ];
         } else {
             // Akjava/flux1-schnell-img2img: [image, prompt, strength, seed, inference_step]
-            const strength = mode === "nude" ? 0.85 : (mode === "bikini" ? 0.70 : (mode === "remover" ? 0.40 : 0.60));
+            const strength = mode === "nude"
+                ? 0.85
+                : (mode === "bikini" ? 0.70 : (mode === "remover" ? 0.40 : (mode === "enhance" ? 0.42 : 0.60)));
             payload = [imageFile, finalPrompt, strength, seed, 4];
         }
 
@@ -197,20 +200,31 @@ async function runSpacePrediction(space, finalPrompt, initImgBuffer, mode, hfTok
         return urls;
     };
 
-    const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error(`${space.name} timed out after ${SPACE_TIMEOUT_MS / 1000}s`)), SPACE_TIMEOUT_MS)
-    );
+    let timer;
+    const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${space.name} timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
+    });
 
-    return await Promise.race([runAll(), timeoutPromise]);
+    try {
+        return await Promise.race([runAll(), timeoutPromise]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
-export async function generateImage(prompt, initImgBuffer, mode) {
+export async function generateImage(prompt, initImgBuffer, mode, options = {}) {
     const finalPrompt = buildGenerationPrompt(prompt, mode);
+    const budgetMs = options.budgetMs || TOTAL_GRADIO_BUDGET_MS;
+    const deadlineMs = Date.now() + budgetMs;
 
     const tokenCandidates = await getHfTokenCandidates();
     const allErrors = [];
 
     for (const hfToken of tokenCandidates) {
+        const remainingMs = deadlineMs - Date.now();
+        if (remainingMs < 15000) break;
+
+        const roundTimeoutMs = Math.min(options.spaceTimeoutMs || SPACE_TIMEOUT_MS, remainingMs);
         const tokenState = hfState.getTokenState(hfToken);
         tokenState.inFlight++;
         tokenState.lastUsedAt = Date.now();
@@ -226,7 +240,7 @@ export async function generateImage(prompt, initImgBuffer, mode) {
                 const urls = await Promise.any(
                     shuffledPool.map(async (space) => {
                         try {
-                            const res = await runSpacePrediction(space, finalPrompt, initImgBuffer, mode, hfToken);
+                            const res = await runSpacePrediction(space, finalPrompt, initImgBuffer, mode, hfToken, roundTimeoutMs);
                             hfState.markSpaceHealthy(space.id);
                             return res;
                         } catch (e) {
@@ -247,7 +261,10 @@ export async function generateImage(prompt, initImgBuffer, mode) {
                     hfState.markTokenQuotaOrRateLimit(hfToken, 10 * 60 * 1000);
                     continue; // Try next HF token / ANON bypass
                 }
-                // Non-quota failures (e.g. all spaces timed out) won't be fixed by switching token; fail fast to Agnes fallback
+                // Try next token/ANON if plenty of budget remains (e.g. token-specific auth/network glitch)
+                if (deadlineMs - Date.now() >= 35000) {
+                    continue;
+                }
                 break;
             }
         } finally {

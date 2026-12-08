@@ -52,12 +52,22 @@ const studioModes = [
   {
     id: "remover",
     icon: "🧼",
-    title: "Mask Remover",
+    title: "Mask Eraser",
     cost: "2 Coins",
     badge: "Clean",
     image: "/images/slider-3.png",
     desc: "Restore covered faces cleanly by removing masks, stickers, or emoji overlays in one click.",
     highlights: ["Natural facial restoration", "Matches eyes & skin tone", "Clothing & scene untouched"]
+  },
+  {
+    id: "enhance",
+    icon: "🌈",
+    title: "HD Color & Clear",
+    cost: "1 Coin",
+    badge: "Ultra HD",
+    image: "/images/slider-3.png",
+    desc: "Turn blurry, noisy, or dull photos into crystal-clear, sharp, vibrant colorful Ultra-HD shots.",
+    highlights: ["Sharp Ultra-HD clarity", "Rich vibrant colors", "100% original scene preserved"]
   },
   {
     id: "faceswap",
@@ -449,7 +459,7 @@ export default function Home() {
                   {
                     step: "2",
                     title: "Choose Mode & Style",
-                    desc: "Pick Bikini, Nude, Mask Remover, or Face Swap with optional custom styling."
+                    desc: "Pick Bikini, Nude, Mask Eraser, HD Color & Clear, or Face Swap with optional custom styling."
                   },
                   {
                     step: "3",

@@ -2,18 +2,25 @@ import { NextResponse } from 'next/server';
 import { generateImage as generateImageGradio } from "@/lib/gradio";
 import { generateImage as generateImageAgnes } from "@/lib/agnes";
 import { supabase as adminDb } from "@/lib/supabase";
-import { sendGenerationAlert, sendGenerationResult } from "@/lib/telegram";
+import { sendGenerationAlert, sendGenerationResult, sendErrorAlert } from "@/lib/telegram";
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
 import { acquireSlot, releaseSlot } from "@/lib/concurrency";
 
 export const maxDuration = 300; // Allow 5 minutes for queuing and generation
 
 export async function POST(req) {
+    let alertUser = null;
+    let alertMode = '';
+    let alertProvider = '';
+    let alertModel = '';
+    let alertPrompt = '';
+
     try {
         const user = await getAuthenticatedUser();
         if (!user) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
+        alertUser = user;
 
         if (user.package === 'banned') {
             return NextResponse.json({ error: "Your account has been restricted. Please login with your real Gmail account to continue." }, { status: 403 });
@@ -27,10 +34,14 @@ export async function POST(req) {
         const model = formData.get("model");
 
         const mode = selectedMode || user.package;
-        const cost = mode === 'nude' ? 6 : (mode === 'bikini' || mode === 'remover' ? 2 : 0);
+        alertMode = mode || '';
+        alertProvider = provider || '';
+        alertModel = model || '';
+        alertPrompt = typeof prompt === 'string' ? prompt : '';
+        const cost = mode === 'nude' ? 6 : (mode === 'enhance' ? 1 : (mode === 'bikini' || mode === 'remover' ? 2 : 0));
 
         if (user.coins < cost) {
-            return NextResponse.json({ error: `Insufficient coins. ${mode} mode costs ${cost} coins.` }, { status: 403 });
+            return NextResponse.json({ error: `Insufficient coins. ${mode} mode costs ${cost} coin${cost === 1 ? '' : 's'}.` }, { status: 403 });
         }
 
         // 2. CHECK DAILY LIMITS
@@ -77,31 +88,80 @@ export async function POST(req) {
         let resultUrls;
         let usedProvider = provider;
         let usedModel = model || (provider === "agnes" ? "agnes-image-2.5-flash" : "Gradio Pool");
+        const routeDeadlineMs = Date.now() + 260000; // Keep inside 300s maxDuration
+
         try {
             if (provider === "agnes") {
                 try {
-                    resultUrls = await generateImageAgnes(prompt, buffer, mode, model);
+                    resultUrls = await generateImageAgnes(prompt, buffer, mode, model, {
+                        budgetMs: 60000,
+                        requestTimeoutMs: 30000,
+                        maxQueueFullRetries: 3,
+                        maxTimeouts: 2,
+                        label: "Agnes"
+                    });
                 } catch (agnesErr) {
                     console.warn("Agnes AI failed, falling back to Gradio Pool:", agnesErr.message);
+                    const isSafetyErr = agnesErr.code === 'AGNES_SAFETY';
                     try {
-                        resultUrls = await generateImageGradio(prompt, buffer, mode);
+                        const gradioBudget = Math.max(45000, Math.min(115000, routeDeadlineMs - Date.now() - 40000));
+                        resultUrls = await generateImageGradio(prompt, buffer, mode, {
+                            budgetMs: gradioBudget,
+                            spaceTimeoutMs: 85000
+                        });
                         usedProvider = "gradio";
                         usedModel = "Gradio Pool (Fallback)";
                     } catch (gradioErr) {
-                        throw new Error(`${agnesErr.message} | Fallback failed: ${gradioErr.message}`);
+                        // Wave 3: If Agnes failed due to transient queue/timeout (not safety), retry Agnes once more after Gradio
+                        const remainingMs = routeDeadlineMs - Date.now();
+                        if (!isSafetyErr && remainingMs >= 30000) {
+                            console.warn("Gradio fallback failed, running final Agnes fast-model recovery wave...");
+                            try {
+                                resultUrls = await generateImageAgnes(prompt, buffer, mode, "agnes-image-2.0-flash", {
+                                    budgetMs: Math.min(50000, remainingMs),
+                                    requestTimeoutMs: 30000,
+                                    maxQueueFullRetries: 3,
+                                    maxTimeouts: 2,
+                                    modelsOverride: ["agnes-image-2.0-flash", "agnes-image-2.1-flash", "agnes-image-2.5-flash"],
+                                    label: "Agnes Recovery"
+                                });
+                                usedProvider = "agnes";
+                                usedModel = "agnes-image-2.0-flash";
+                            } catch (recoveryErr) {
+                                const combined = new Error(`${agnesErr.message} | Gradio failed: ${gradioErr.message} | Recovery failed: ${recoveryErr.message}`);
+                                combined.code = recoveryErr.code || agnesErr.code || 'ALL_PROVIDERS_BUSY';
+                                throw combined;
+                            }
+                        } else {
+                            const combined = new Error(`${agnesErr.message} | Fallback failed: ${gradioErr.message}`);
+                            combined.code = isSafetyErr ? 'AGNES_SAFETY' : (agnesErr.code || 'ALL_PROVIDERS_BUSY');
+                            throw combined;
+                        }
                     }
                 }
             } else {
                 try {
-                    resultUrls = await generateImageGradio(prompt, buffer, mode);
+                    resultUrls = await generateImageGradio(prompt, buffer, mode, {
+                        budgetMs: 115000,
+                        spaceTimeoutMs: 85000
+                    });
                 } catch (gradioErr) {
                     console.warn("Gradio Pool failed, falling back to Agnes AI:", gradioErr.message);
                     try {
-                        resultUrls = await generateImageAgnes(prompt, buffer, mode, model);
+                        const agnesBudget = Math.max(45000, Math.min(95000, routeDeadlineMs - Date.now()));
+                        resultUrls = await generateImageAgnes(prompt, buffer, mode, model, {
+                            budgetMs: agnesBudget,
+                            requestTimeoutMs: 35000,
+                            maxQueueFullRetries: 4,
+                            maxTimeouts: 2,
+                            label: "Agnes Fallback"
+                        });
                         usedProvider = "agnes";
                         usedModel = model || "agnes-image-2.5-flash";
                     } catch (agnesErr) {
-                        throw new Error(`${gradioErr.message} | Fallback failed: ${agnesErr.message}`);
+                        const combined = new Error(`${gradioErr.message} | Fallback failed: ${agnesErr.message}`);
+                        combined.code = agnesErr.code || 'ALL_PROVIDERS_BUSY';
+                        throw combined;
                     }
                 }
             }
@@ -170,13 +230,14 @@ export async function POST(req) {
         let generationId = null;
         // Log generation and deduct coins
         if (processedUrls.length > 0) {
+            const basePrompt = prompt || "Visual transformation";
             // Log generation
             const { data: genData, error: genError } = await adminDb
                 .from("generations")
                 .insert([
                     {
                         user_id: user.id, // Use the DB-verified user ID
-                        prompt: prompt || "Visual transformation",
+                        prompt: basePrompt,
                         image_url: processedUrls[0],
                         mode: mode,
                         provider: usedProvider,
@@ -186,7 +247,29 @@ export async function POST(req) {
                 .select("id")
                 .single();
 
-            if (genError) {
+            if (genError && (genError.code === '23514' || genError.message?.includes('generations_mode_check'))) {
+                // Bypass legacy DB check constraint if migration hasn't been applied yet
+                const { data: fallbackGen, error: fallbackErr } = await adminDb
+                    .from("generations")
+                    .insert([
+                        {
+                            user_id: user.id,
+                            prompt: `[HD Color & Clear] ${basePrompt}`,
+                            image_url: processedUrls[0],
+                            mode: 'remover',
+                            provider: usedProvider,
+                            model: usedModel,
+                        }
+                    ])
+                    .select("id")
+                    .single();
+
+                if (fallbackErr) {
+                    console.error("Critical: Database fallback log failed for generation:", fallbackErr);
+                } else {
+                    generationId = fallbackGen?.id;
+                }
+            } else if (genError) {
                 console.error("Critical: Database log failed for generation:", genError);
             } else {
                 generationId = genData?.id;
@@ -232,6 +315,45 @@ export async function POST(req) {
 
     } catch (error) {
         console.error("Generation error:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+
+        sendErrorAlert({
+            route: 'POST /api/generate',
+            userId: alertUser?.id,
+            userEmail: alertUser?.email,
+            mode: alertMode,
+            provider: alertProvider,
+            model: alertModel,
+            prompt: alertPrompt,
+            errorCode: error?.code || 'ERR_GENERATE',
+            errorMessage: error?.message || String(error)
+        }).catch(err => console.error("Telegram error alert failed:", err));
+
+        const raw = (error?.message || "").toLowerCase();
+        if (error?.code === 'AGNES_SAFETY' || raw.includes('content policy') || raw.includes('safety') || raw.includes('moderation')) {
+            return NextResponse.json({
+                retryable: false,
+                error: "This photo or note couldn't pass the safety check. Please try another photo or adjust your note — no coins were deducted."
+            }, { status: 422 });
+        }
+        if (
+            error?.code === 'AGNES_QUEUE_FULL' ||
+            error?.code === 'AGNES_TIMEOUT' ||
+            error?.code === 'ALL_PROVIDERS_BUSY' ||
+            raw.includes('timeout') ||
+            raw.includes('timed out') ||
+            raw.includes('queue is full') ||
+            raw.includes('503') ||
+            raw.includes('429') ||
+            raw.includes('gradio')
+        ) {
+            return NextResponse.json({
+                retryable: true,
+                error: "Our AI servers are a little busy right now. Please wait a few seconds and try again — no coins were deducted."
+            }, { status: 503 });
+        }
+        return NextResponse.json({
+            retryable: true,
+            error: "Please wait a moment and try again — no coins were deducted."
+        }, { status: 500 });
     }
 }

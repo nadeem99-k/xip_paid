@@ -1,18 +1,21 @@
 import { NextResponse } from 'next/server';
 import { generateFaceSwap } from "@/lib/agnes";
 import { supabase as adminDb } from "@/lib/supabase";
-import { sendGenerationAlert, sendGenerationResult } from "@/lib/telegram";
+import { sendGenerationAlert, sendGenerationResult, sendErrorAlert } from "@/lib/telegram";
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
 import { acquireSlot, releaseSlot } from "@/lib/concurrency";
 
 export const maxDuration = 300;
 
 export async function POST(req) {
+    let alertUser = null;
+
     try {
         const user = await getAuthenticatedUser();
         if (!user) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
+        alertUser = user;
 
         if (user.package === 'banned') {
             return NextResponse.json({ error: "Your account has been restricted. Please login with your real Gmail account to continue." }, { status: 403 });
@@ -188,6 +191,43 @@ export async function POST(req) {
 
     } catch (error) {
         console.error("Face Swap error:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+
+        sendErrorAlert({
+            route: 'POST /api/faceswap',
+            userId: alertUser?.id,
+            userEmail: alertUser?.email,
+            mode: 'faceswap',
+            provider: 'agnes',
+            model: 'agnes-image-2.5-flash',
+            prompt: 'Face Swap Operation',
+            errorCode: error?.code || 'ERR_FACESWAP',
+            errorMessage: error?.message || String(error)
+        }).catch(err => console.error("Telegram error alert failed:", err));
+
+        const raw = (error?.message || "").toLowerCase();
+        if (error?.code === 'AGNES_SAFETY' || raw.includes('content policy') || raw.includes('safety') || raw.includes('moderation')) {
+            return NextResponse.json({
+                retryable: false,
+                error: "This photo couldn't pass the safety check. Please try a different photo — no coins were deducted."
+            }, { status: 422 });
+        }
+        if (
+            error?.code === 'AGNES_QUEUE_FULL' ||
+            error?.code === 'AGNES_TIMEOUT' ||
+            raw.includes('timeout') ||
+            raw.includes('timed out') ||
+            raw.includes('queue is full') ||
+            raw.includes('503') ||
+            raw.includes('429')
+        ) {
+            return NextResponse.json({
+                retryable: true,
+                error: "Our AI servers are a little busy right now. Please wait a few seconds and try again — no coins were deducted."
+            }, { status: 503 });
+        }
+        return NextResponse.json({
+            retryable: true,
+            error: "Please wait a moment and try again — no coins were deducted."
+        }, { status: 500 });
     }
 }

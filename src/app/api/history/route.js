@@ -4,6 +4,19 @@ import { getAuthenticatedUser } from "@/lib/auth-helpers";
 
 export const dynamic = 'force-dynamic'; // Trigger recompile
 
+function normalizeHistoryRows(rows = []) {
+    return (rows || []).map((row) => {
+        if (typeof row?.prompt === 'string' && row.prompt.startsWith('[HD Color & Clear] ')) {
+            return {
+                ...row,
+                mode: 'enhance',
+                prompt: row.prompt.replace('[HD Color & Clear] ', '')
+            };
+        }
+        return row;
+    });
+}
+
 export async function GET(req) {
     try {
         const user = await getAuthenticatedUser();
@@ -12,10 +25,6 @@ export async function GET(req) {
         }
 
         console.log(`History API: Found user ${user.id} with ${user.coins} coins`);
-
-        // Check columns to handle missing fields gracefully
-        // We typically assume schema is correct or fixed, but keeping fallback logic for robustness if desired
-        // For now, simpler query:
 
         const { data: history, error } = await adminDb
             .from("generations")
@@ -31,12 +40,12 @@ export async function GET(req) {
                 .eq("user_id", user.id)
                 .order("created_at", { ascending: false });
 
-            if (!errorAlt) return NextResponse.json({ success: true, history: historyAlt || [], user });
+            if (!errorAlt) return NextResponse.json({ success: true, history: normalizeHistoryRows(historyAlt), user });
 
             return NextResponse.json({ error: "Failed to fetch history" }, { status: 500 });
         }
 
-        return NextResponse.json({ success: true, history: history || [], user });
+        return NextResponse.json({ success: true, history: normalizeHistoryRows(history), user });
     } catch (error) {
         console.error("History fetch error:", error);
         return NextResponse.json({ error: error.message }, { status: 500 });

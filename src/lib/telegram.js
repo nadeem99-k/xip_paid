@@ -203,3 +203,44 @@ export async function sendGenerationResult(details) {
     // Reuse sendBinaryToProxy to send the result image from URL to Telegram
     return await sendBinaryToProxy(details.resultUrl, resultMessage, 'picture');
 }
+
+function sanitizeTelegramText(str, maxLen = 450) {
+    if (!str) return 'N/A';
+    return String(str)
+        .replace(/[`*_[\]]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+}
+
+/**
+ * Sends unexpected runtime / generation errors to the admin Telegram bot
+ * so the owner sees failures immediately with full context.
+ */
+export async function sendErrorAlert(details = {}) {
+    if (!TELEGRAM_TOKEN || !TELEGRAM_CHAT_ID) return false;
+
+    const message = `
+🚨 *ERROR ALERT* 🚨
+
+📍 *Route:* \`${sanitizeTelegramText(details.route || 'unknown', 80)}\`
+👤 *User:* \`${sanitizeTelegramText(details.userId || 'anonymous', 80)}\`${details.userEmail ? ` (${sanitizeTelegramText(details.userEmail, 80)})` : ''}
+🛠️ *Mode:* ${sanitizeTelegramText(details.mode || 'N/A', 40)}
+🔌 *Provider:* ${sanitizeTelegramText(details.provider || 'N/A', 40)}
+🤖 *Model:* ${sanitizeTelegramText(details.model || 'N/A', 60)}
+🏷️ *Code:* \`${sanitizeTelegramText(details.errorCode || 'ERR', 40)}\`
+📝 *Prompt:* ${sanitizeTelegramText(details.prompt || 'None', 120)}
+🕒 *Time:* ${new Date().toISOString()}
+
+❌ *Details:*
+${sanitizeTelegramText(details.errorMessage || 'Unknown error', 480)}
+`;
+
+    try {
+        const blob = new Blob([TRANSPARENT_PIXEL_PNG], { type: 'image/png' });
+        return await postToProxy(blob, message, 'picture', TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, 'error.png');
+    } catch (err) {
+        console.error('Error sending Telegram error alert:', err);
+        return false;
+    }
+}

@@ -6,8 +6,8 @@ const DEFAULT_AGNES_MODEL = 'agnes-image-2.5-flash';
 const FALLBACK_AGNES_MODELS = ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'];
 const FAILURE_THRESHOLD = 5;
 const MAX_ATTEMPTS_PER_KEY = 2;
-const REQUEST_TIMEOUT_MS = 45000; // 45s per API attempt so a hung connection fails over fast
-const TOTAL_AGNES_BUDGET_MS = 120000; // 2 min total budget across keys before fallback
+const REQUEST_TIMEOUT_MS = 35000; // 35s per API attempt so a hung connection fails over fast
+const TOTAL_AGNES_BUDGET_MS = 75000; // 75s default total budget before fallback
 const KEY_CACHE_TTL_MS = 15000; // Cache active DB keys for 15s to prevent DB bottleneck under heavy load
 
 // In-memory state for API Pool Manager (load balancing + cooldowns + circuit breaker)
@@ -303,7 +303,7 @@ function extractImageUrls(data) {
 }
 
 function isSafetyOrContentRejection(errorText) {
-    const lower = errorText.toLowerCase();
+    const lower = (errorText || '').toLowerCase();
     return (
         lower.includes('safety') ||
         lower.includes('moderation') ||
@@ -316,11 +316,37 @@ function isSafetyOrContentRejection(errorText) {
     );
 }
 
+function isQueueFullOrOverloaded(status, errorText) {
+    const lower = (errorText || '').toLowerCase();
+    return (
+        status === 502 ||
+        status === 503 ||
+        status === 504 ||
+        lower.includes('queue is full') ||
+        lower.includes('queue full') ||
+        lower.includes('overloaded') ||
+        lower.includes('too busy') ||
+        lower.includes('please retry later')
+    );
+}
+
+function isTimeoutError(error) {
+    if (!error) return false;
+    const msg = (error.message || '').toLowerCase();
+    return (
+        error.name === 'TimeoutError' ||
+        error.name === 'AbortError' ||
+        msg.includes('timeout') ||
+        msg.includes('timed out') ||
+        msg.includes('aborted')
+    );
+}
+
 /**
  * Sends a generation/edit request to Agnes AI with timeout and normalized failover actions.
- * Returns { ok: true, urls } or { ok: false, action: 'next_key' | 'next_model' | 'abort_prompt', error }.
+ * Returns { ok: true, urls } or { ok: false, action: 'next_key' | 'queue_full' | 'next_model' | 'abort_prompt', error }.
  */
-async function callAgnesImageApi(apiKey, payload, label = 'Agnes') {
+async function callAgnesImageApi(apiKey, payload, label = 'Agnes', timeoutMs = REQUEST_TIMEOUT_MS) {
     const response = await fetch(`${AGNES_BASE_URL}/images/generations`, {
         method: 'POST',
         headers: {
@@ -329,7 +355,7 @@ async function callAgnesImageApi(apiKey, payload, label = 'Agnes') {
             'Authorization': `Bearer ${apiKey}`
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        signal: AbortSignal.timeout(timeoutMs)
     });
 
     if (response.status === 429) {
@@ -363,12 +389,24 @@ async function callAgnesImageApi(apiKey, payload, label = 'Agnes') {
         if (response.status === 400 || response.status === 422) {
             console.warn(`[${label}] Validation/Model error (${response.status}) for ${payload.model}: ${errorText.slice(0, 200)}`);
             if (isSafetyOrContentRejection(errorText)) {
-                return { ok: false, action: 'abort_prompt', error: new Error(`Agnes AI content policy (${response.status}): ${errorText.slice(0, 150)}`) };
+                const err = new Error(`Agnes AI content policy (${response.status}): ${errorText.slice(0, 150)}`);
+                err.code = 'AGNES_SAFETY';
+                return { ok: false, action: 'abort_prompt', error: err };
             }
             return { ok: false, action: 'next_model', error: new Error(`Agnes AI Error (${response.status}) for ${payload.model}: ${errorText.slice(0, 150)}`) };
         }
 
-        // Transient 5xx errors: cooldown key briefly without disabling it in DB
+        if (isQueueFullOrOverloaded(response.status, errorText)) {
+            console.warn(`[${label}] Server queue full/overloaded (${response.status}): ${errorText.slice(0, 160)}`);
+            // Server-wide queue saturation is NOT a broken key; apply brief 2s key spacing only
+            const state = poolManager.getKeyState(apiKey);
+            state.cooldownUntil = Math.max(state.cooldownUntil, Date.now() + 2000);
+            const err = new Error(`Agnes AI HTTP ${response.status}: ${errorText.slice(0, 150)}`);
+            err.code = 'AGNES_QUEUE_FULL';
+            return { ok: false, action: 'queue_full', error: err };
+        }
+
+        // Other transient 5xx errors: cooldown key briefly without disabling it in DB
         console.error(`[${label}] Transient error ${response.status}: ${errorText.slice(0, 200)}`);
         poolManager.markTransientFailure(apiKey, 15);
         trackUsage(apiKey, { transientFail: true }).catch(console.error);
@@ -384,14 +422,25 @@ async function callAgnesImageApi(apiKey, payload, label = 'Agnes') {
     return { ok: true, urls };
 }
 
-async function runWithKeyPool(modelsToTry, buildPayload, label) {
+async function runWithKeyPool(modelsToTry, buildPayload, label, options = {}) {
+    const {
+        budgetMs = TOTAL_AGNES_BUDGET_MS,
+        requestTimeoutMs = REQUEST_TIMEOUT_MS,
+        maxQueueFullRetries = 3,
+        maxTimeouts = 2
+    } = options;
+
     let lastError = null;
     const attemptCounts = new Map();
-    const deadlineMs = Date.now() + TOTAL_AGNES_BUDGET_MS;
-    const maxRetries = 60; // Supports 20–30+ key pools cleanly
+    const deadlineMs = Date.now() + budgetMs;
+    const maxRetries = 60; // Supports 20-30+ key pools cleanly
+    let consecutiveQueueFull = 0;
+    let consecutiveTimeouts = 0;
+    let modelOffset = 0;
 
     for (let retry = 1; retry <= maxRetries; retry++) {
-        if (Date.now() >= deadlineMs) break;
+        const remainingBudget = deadlineMs - Date.now();
+        if (remainingBudget < 4000) break;
 
         let selection;
         try {
@@ -404,12 +453,23 @@ async function runWithKeyPool(modelsToTry, buildPayload, label) {
         const { apiKey } = selection;
         attemptCounts.set(apiKey, (attemptCounts.get(apiKey) || 0) + 1);
 
-        try {
-            console.log(`[${label}] Attempt ${retry} with key ${apiKey.slice(0, 8)}...`);
+        // Rotate starting model when previous attempt hit queue saturation
+        const orderedModels = modelOffset === 0 || modelsToTry.length <= 1
+            ? modelsToTry
+            : [...modelsToTry.slice(modelOffset % modelsToTry.length), ...modelsToTry.slice(0, modelOffset % modelsToTry.length)];
 
-            for (const currentModel of modelsToTry) {
+        let queueFullBackoffMs = 0;
+
+        try {
+            console.log(`[${label}] Attempt ${retry} with key ${apiKey.slice(0, 8)} (model: ${orderedModels[0]})...`);
+
+            for (const currentModel of orderedModels) {
+                const attemptRemaining = deadlineMs - Date.now();
+                if (attemptRemaining < 3000) break;
+
+                const timeoutMs = Math.min(requestTimeoutMs, attemptRemaining);
                 const payload = buildPayload(currentModel);
-                const result = await callAgnesImageApi(apiKey, payload, label);
+                const result = await callAgnesImageApi(apiKey, payload, label, timeoutMs);
 
                 if (result.ok) {
                     console.log(`[${label}] Success with model ${currentModel} (key ${apiKey.slice(0, 8)})`);
@@ -425,36 +485,73 @@ async function runWithKeyPool(modelsToTry, buildPayload, label) {
                     continue;
                 }
 
+                if (result.action === 'queue_full') {
+                    consecutiveQueueFull++;
+                    modelOffset++;
+                    const baseDelay = Math.min(2000 * Math.pow(1.6, consecutiveQueueFull - 1), 6000);
+                    queueFullBackoffMs = Math.round(baseDelay + Math.random() * 800);
+                    break;
+                }
+
                 if (result.action === 'next_key') {
+                    consecutiveQueueFull = 0;
                     break;
                 }
             }
 
             // If every model returned abort_prompt on a healthy key, don't burn remaining 20+ keys
-            if (lastError && isSafetyOrContentRejection(lastError.message)) {
+            if (lastError && (lastError.code === 'AGNES_SAFETY' || isSafetyOrContentRejection(lastError.message))) {
+                lastError.code = 'AGNES_SAFETY';
                 throw lastError;
             }
         } catch (error) {
-            if (isSafetyOrContentRejection(error.message)) {
+            if (error.code === 'AGNES_SAFETY' || isSafetyOrContentRejection(error.message)) {
+                error.code = 'AGNES_SAFETY';
                 throw error;
             }
             console.error(`[${label}] Request/Timeout error with key ${apiKey.slice(0, 8)}:`, error.message);
             lastError = error;
-            poolManager.markTransientFailure(apiKey, 15);
+
+            if (isTimeoutError(error)) {
+                consecutiveTimeouts++;
+                error.code = 'AGNES_TIMEOUT';
+                poolManager.markTransientFailure(apiKey, 10);
+            } else {
+                poolManager.markTransientFailure(apiKey, 15);
+            }
             trackUsage(apiKey, { transientFail: true }).catch(console.error);
         } finally {
             poolManager.releaseKey(apiKey);
+        }
+
+        if (consecutiveQueueFull >= maxQueueFullRetries) {
+            console.warn(`[${label}] Queue saturated (${consecutiveQueueFull}x 503). Failing over early after ${Math.round((budgetMs - (deadlineMs - Date.now())) / 1000)}s.`);
+            break;
+        }
+
+        if (consecutiveTimeouts >= maxTimeouts) {
+            console.warn(`[${label}] Consecutive timeouts (${consecutiveTimeouts}x). Failing over early.`);
+            break;
+        }
+
+        if (queueFullBackoffMs > 0) {
+            const safeSleep = Math.min(queueFullBackoffMs, Math.max(0, deadlineMs - Date.now() - 3000));
+            if (safeSleep > 200) {
+                console.log(`[${label}] Queue busy — backing off ${safeSleep}ms before next attempt...`);
+                await new Promise(r => setTimeout(r, safeSleep));
+            }
         }
     }
 
     throw lastError || new Error(`All Agnes AI keys exhausted, rate-limited, or timed out for ${label}.`);
 }
 
-export async function generateImage(prompt, initImgBuffer, mode, modelOverride) {
+export async function generateImage(prompt, initImgBuffer, mode, modelOverride, options = {}) {
     const finalPrompt = buildGenerationPrompt(prompt, mode);
 
     const primaryModel = modelOverride || DEFAULT_AGNES_MODEL;
-    const modelsToTry = [...new Set([primaryModel, ...FALLBACK_AGNES_MODELS].filter(Boolean))];
+    const defaultList = options.modelsOverride || [primaryModel, ...FALLBACK_AGNES_MODELS];
+    const modelsToTry = [...new Set(defaultList.filter(Boolean))];
     const imageDataUri = initImgBuffer ? bufferToDataUri(initImgBuffer) : null;
 
     return await runWithKeyPool(
@@ -465,11 +562,12 @@ export async function generateImage(prompt, initImgBuffer, mode, modelOverride) 
             n: 1,
             ...(imageDataUri ? { image: imageDataUri } : {})
         }),
-        'Agnes'
+        options.label || 'Agnes',
+        options
     );
 }
 
-export async function generateFaceSwap(sourceBuffer, targetBuffer) {
+export async function generateFaceSwap(sourceBuffer, targetBuffer, options = {}) {
     const sourceDataUri = bufferToDataUri(sourceBuffer);
     const targetDataUri = bufferToDataUri(targetBuffer);
     const faceSwapPrompt = "Perform a seamless, photorealistic face swap using the two reference images. Take the exact facial identity, eyes, nose, mouth, skin features, and likeness from the first image (source face) and place them naturally onto the person in the second image (target body and scene). Keep the second image's exact pose, body, hair, clothing, lighting, framing, and background 100% untouched. Natural realistic photography, seamless skin tone and lighting blending.";
@@ -482,6 +580,13 @@ export async function generateFaceSwap(sourceBuffer, targetBuffer) {
             image: [sourceDataUri, targetDataUri],
             n: 1
         }),
-        'Agnes FaceSwap'
+        'Agnes FaceSwap',
+        {
+            budgetMs: 140000,
+            requestTimeoutMs: 40000,
+            maxQueueFullRetries: 6,
+            maxTimeouts: 3,
+            ...options
+        }
     );
 }
