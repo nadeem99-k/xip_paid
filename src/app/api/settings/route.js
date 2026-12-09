@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { supabase as adminDb } from "@/lib/supabase";
+import { runDailyPushIfDue } from "@/lib/daily-push";
 
 export async function GET() {
     try {
+        // Non-blocking throttled check so daily reminder triggers once/day even without external cron traffic
+        runDailyPushIfDue().catch(() => {});
+
         const { data: settings, error } = await adminDb
             .from("system_settings")
             .select("key, value");

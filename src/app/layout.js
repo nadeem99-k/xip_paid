@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import WhatsappFloatingIcon from "@/components/WhatsappFloatingIcon";
 import BroadcastBanner from "@/components/BroadcastBanner";
 import FomoNotification from "@/components/FomoNotification";
+import PwaManager from "@/components/PwaManager";
 import Head from 'next/head';
 
 export default function RootLayout({ children }) {
@@ -34,6 +35,36 @@ export default function RootLayout({ children }) {
         <meta property="twitter:image" content="https://xip-paid.vercel.app/images/showcase.png" />
 
         <link rel="icon" href="/logo.png" />
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#2563eb" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="XIP AI" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                window.__xipDeferredInstallPrompt = null;
+                window.addEventListener('beforeinstallprompt', function(e) {
+                  e.preventDefault();
+                  window.__xipDeferredInstallPrompt = e;
+                  window.dispatchEvent(new Event('xip:install-ready'));
+                });
+                window.addEventListener('appinstalled', function() {
+                  window.__xipDeferredInstallPrompt = null;
+                  window.dispatchEvent(new Event('xip:app-installed'));
+                });
+                if ('serviceWorker' in navigator) {
+                  window.addEventListener('load', function() {
+                    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function() {});
+                  });
+                }
+              })();
+            `,
+          }}
+        />
       </head>
       <body className="antialiased selection:bg-white/10 selection:text-white pb-10" suppressHydrationWarning>
         <Providers>
@@ -45,6 +76,7 @@ export default function RootLayout({ children }) {
           {!isDashboard && <Footer />}
           <WhatsappFloatingIcon />
           <FomoNotification />
+          <PwaManager />
         </Providers>
       </body>
     </html>

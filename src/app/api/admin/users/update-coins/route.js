@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase as adminDb } from "@/lib/supabase";
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
+import { sendPushToUser } from "@/lib/push";
 
 export async function POST(req) {
     try {
@@ -32,6 +33,15 @@ export async function POST(req) {
             .eq("id", userId);
 
         if (updateError) throw updateError;
+
+        if (coinAmount > 0) {
+            await sendPushToUser(userId, {
+                title: "🪙 Coins Added!",
+                body: `${coinAmount} coins were added to your XIP AI account. New balance: ${newBalance} coins.`,
+                url: "/dashboard",
+                tag: `coins-${userId}`,
+            });
+        }
 
         return NextResponse.json({
             success: true,

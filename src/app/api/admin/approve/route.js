@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase as adminDb } from "@/lib/supabase";
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
+import { sendPushToUser } from "@/lib/push";
 
 export async function POST(req) {
     try {
@@ -59,7 +60,18 @@ export async function POST(req) {
 
             if (userUpdateError) throw userUpdateError;
 
-            return NextResponse.json({ success: true, message: "Payment approved and package unlocked." });
+            const pushResult = await sendPushToUser(payment.user_id, {
+                title: "✅ Payment Approved!",
+                body: `Your ${payment.package || 'Coin Pack'} payment (PKR ${payment.amount}) has been approved. Credits are now in your account!`,
+                url: "/dashboard",
+                tag: `payment-${payment.id}`,
+            });
+
+            return NextResponse.json({
+                success: true,
+                message: "Payment approved and package unlocked.",
+                push: pushResult,
+            });
         } else if (action === 'reject') {
             const { error: rejectError } = await adminDb
                 .from("payments")
@@ -68,7 +80,18 @@ export async function POST(req) {
 
             if (rejectError) throw rejectError;
 
-            return NextResponse.json({ success: true, message: "Payment rejected." });
+            const pushResult = await sendPushToUser(payment.user_id, {
+                title: "❌ Payment Rejected",
+                body: `Your ${payment.package || 'payment'} verification could not be approved. Please check details or contact support.`,
+                url: "/pricing",
+                tag: `payment-${payment.id}`,
+            });
+
+            return NextResponse.json({
+                success: true,
+                message: "Payment rejected.",
+                push: pushResult,
+            });
         } else {
             return NextResponse.json({ error: "Invalid action" }, { status: 400 });
         }

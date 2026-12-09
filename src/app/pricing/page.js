@@ -4,6 +4,7 @@ import { useUser } from '@/hooks/useUser';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PaymentAccountsCard from '@/components/PaymentAccountsCard';
+import { isPushSupported, subscribeToPushNotifications } from '@/lib/pwa-client';
 import {
     DEFAULT_COIN_PACKS,
     DEFAULT_PAYMENT_METHODS,
@@ -18,6 +19,7 @@ export default function PricingPage() {
     const [isUploading, setIsUploading] = useState(false);
     const [paymentMessage, setPaymentMessage] = useState({ type: null, text: null });
     const [copiedField, setCopiedField] = useState(null);
+    const [pushBannerState, setPushBannerState] = useState('idle'); // 'idle' | 'enabled' | 'denied'
 
     // Promo Code State
     const [promoInput, setPromoInput] = useState('');
@@ -137,7 +139,11 @@ export default function PricingPage() {
                 setPromoData(null);
                 setPromoInput('');
                 setPromoStatus(null);
-                setTimeout(() => setPaymentMessage({ type: null, text: null }), 8000);
+                if (isPushSupported() && Notification.permission === 'granted') {
+                    subscribeToPushNotifications({ promptIfDefault: false }).catch(() => {});
+                    setPushBannerState('enabled');
+                }
+                setTimeout(() => setPaymentMessage({ type: null, text: null }), 12000);
             } else {
                 setPaymentMessage({ type: 'error', text: "Upload failed: " + data.error });
             }
@@ -197,6 +203,23 @@ export default function PricingPage() {
                             <div>
                                 <p className="text-[10px] font-black uppercase tracking-widest opacity-40">System Notification</p>
                                 <p className="text-sm font-bold tracking-tight">{paymentMessage.text}</p>
+                                {paymentMessage.type === 'success' && isPushSupported() && pushBannerState !== 'enabled' && Notification.permission !== 'granted' && (
+                                    <button
+                                        type="button"
+                                        onClick={async () => {
+                                            const res = await subscribeToPushNotifications({ promptIfDefault: true });
+                                            setPushBannerState(res.ok ? 'enabled' : 'denied');
+                                        }}
+                                        className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all"
+                                    >
+                                        🔔 Notify Me When Approved
+                                    </button>
+                                )}
+                                {paymentMessage.type === 'success' && pushBannerState === 'enabled' && (
+                                    <p className="mt-1.5 text-[11px] font-bold text-green-700">
+                                        🔔 You will get a mobile notification when admin approves your payment.
+                                    </p>
+                                )}
                             </div>
                         </div>
                     </div>

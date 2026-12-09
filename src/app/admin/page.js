@@ -42,6 +42,9 @@ export default function AdminDashboard() {
     const [promoCodes, setPromoCodes] = useState([]);
     const [isSavingPromo, setIsSavingPromo] = useState(false);
     const [newPromoData, setNewPromoData] = useState({ code: '', discount_percent: 30, max_uses: '', expires_at: '' });
+    const [pushAlert, setPushAlert] = useState({ title: '', body: '', url: '/dashboard' });
+    const [sendingPush, setSendingPush] = useState(false);
+    const [pushStats, setPushStats] = useState({ totalDevices: 0, uniqueUsers: 0, tableMissing: false });
 
     // Calculate total remaining images from API keys
     const totalImagesLeft = useMemo(() => {
@@ -231,6 +234,14 @@ export default function AdminDashboard() {
                 settingsObj.payment_methods = settingsObj.payment_methods
                     ? { ...settingsObj.payment_methods }
                     : { ...DEFAULT_PAYMENT_METHODS };
+                settingsObj.daily_push_config = {
+                    enabled: true,
+                    title: '✨ XIP AI Daily Reminder',
+                    body: 'Aaj ka 1 Free Coin claim karna na bhulein! Studio open karein aur AI photos banayein.',
+                    url: '/dashboard',
+                    hour_pkt: 10,
+                    ...(settingsObj.daily_push_config || {})
+                };
                 setSettings(settingsObj);
             }
         } catch (e) {
@@ -433,6 +444,49 @@ export default function AdminDashboard() {
     const [isTestingAll, setIsTestingAll] = useState(false);
     const [testAllProgress, setTestAllProgress] = useState({ current: 0, total: 0 });
 
+    const fetchPushStats = async (signal) => {
+        try {
+            const res = await fetch('/api/admin/push/broadcast', { signal });
+            const data = await res.json();
+            if (data.success) {
+                setPushStats({
+                    totalDevices: data.totalDevices || 0,
+                    uniqueUsers: data.uniqueUsers || 0,
+                    tableMissing: Boolean(data.tableMissing)
+                });
+            }
+        } catch (e) {
+            if (e?.name === 'AbortError') return;
+        }
+    };
+
+    const handleSendPushBroadcast = async () => {
+        if (!pushAlert.title.trim() || !pushAlert.body.trim()) {
+            showToast('Notification title aur message dono likhein.', 'error');
+            return;
+        }
+        setSendingPush(true);
+        try {
+            const res = await fetch('/api/admin/push/broadcast', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(pushAlert)
+            });
+            const data = await res.json();
+            if (data.success) {
+                showToast(data.message || `Push sent to ${data.sent} device(s)`);
+                setPushAlert({ title: '', body: '', url: '/dashboard' });
+                fetchPushStats();
+            } else {
+                showToast(data.error || 'Failed to send push alert', 'error');
+            }
+        } catch (e) {
+            showToast('Failed to send push alert', 'error');
+        } finally {
+            setSendingPush(false);
+        }
+    };
+
     const updateSetting = async (key, value) => {
         setSavingSettings(true);
         try {
@@ -485,6 +539,7 @@ export default function AdminDashboard() {
             fetchEnvKeysInfo(controller.signal);
             fetchGiftCodes(controller.signal);
             fetchPromoCodes(controller.signal);
+            fetchPushStats(controller.signal);
         }
         return () => controller.abort(new DOMException('AdminDashboard cleanup', 'AbortError'));
     }, [isAdmin, showAllPayments]);
@@ -2325,6 +2380,175 @@ export default function AdminDashboard() {
                                                     className="w-full sm:ml-auto px-10 py-4 bg-blue-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:bg-blue-700 hover:shadow-2xl hover:shadow-blue-600/40 transition-all disabled:opacity-50 active:scale-95"
                                                 >
                                                     {savingSettings ? 'Saving...' : 'Deploy Message 🚀'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Mobile Push Alerts & Daily Auto-Notification */}
+                                    <div className="bg-white p-6 md:p-10 rounded-[3rem] border border-blue-100/50 shadow-sm space-y-10 relative overflow-hidden group">
+                                        <div className="absolute top-0 right-0 w-64 h-64 bg-amber-50/60 rounded-full -mr-32 -mt-32 blur-3xl group-hover:bg-amber-100/70 transition-all duration-1000"></div>
+                                        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                            <div className="flex items-center gap-6">
+                                                <div className="w-16 h-16 bg-amber-500 shadow-xl shadow-amber-500/20 text-white rounded-[1.5rem] flex items-center justify-center text-2xl group-hover:rotate-12 transition-transform duration-500">🔔</div>
+                                                <div className="space-y-1">
+                                                    <h3 className="text-base font-black text-blue-950 uppercase tracking-widest">Mobile Push Alerts</h3>
+                                                    <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em]">Send instant alerts &amp; daily auto-notifications</p>
+                                                </div>
+                                            </div>
+                                            <div className="px-4 py-2 rounded-2xl bg-blue-50 border border-blue-100 text-[10px] font-black text-blue-700 uppercase tracking-widest self-start sm:self-center">
+                                                📱 {pushStats.totalDevices} Devices ({pushStats.uniqueUsers} Users)
+                                            </div>
+                                        </div>
+
+                                        {pushStats.tableMissing && (
+                                            <div className="relative z-10 p-4 rounded-2xl bg-orange-50 border border-orange-200 text-xs font-bold text-orange-900">
+                                                Database setup pending: Run <span className="font-mono">/migrations/create-push-subscriptions.sql</span> in Supabase SQL Editor first.
+                                            </div>
+                                        )}
+
+                                        {/* Instant Custom Push Broadcast */}
+                                        <div className="relative z-10 space-y-4 p-6 rounded-[2rem] bg-blue-50/30 border border-blue-100/60">
+                                            <div>
+                                                <h4 className="text-xs font-black text-blue-950 uppercase tracking-widest">Send Instant Push Alert</h4>
+                                                <p className="text-[10px] font-bold text-blue-900/40 uppercase tracking-wider mt-0.5">Directly notifies all subscribed mobile/browser users right now</p>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <input
+                                                    type="text"
+                                                    placeholder="Alert Title (e.g. 🔥 Flash Sale 50% Off!)"
+                                                    className="w-full px-5 py-4 bg-white rounded-2xl border border-blue-100 text-sm font-bold text-blue-950 placeholder-blue-900/25 outline-none focus:border-blue-500"
+                                                    value={pushAlert.title}
+                                                    onChange={(e) => setPushAlert({ ...pushAlert, title: e.target.value })}
+                                                />
+                                                <select
+                                                    className="w-full px-5 py-4 bg-white rounded-2xl border border-blue-100 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                                    value={pushAlert.url}
+                                                    onChange={(e) => setPushAlert({ ...pushAlert, url: e.target.value })}
+                                                >
+                                                    <option value="/dashboard">Open Dashboard (/dashboard)</option>
+                                                    <option value="/pricing">Open Pricing / Coin Packs (/pricing)</option>
+                                                    <option value="/">Open Home (/)</option>
+                                                    <option value="/support">Open Support (/support)</option>
+                                                </select>
+                                            </div>
+                                            <textarea
+                                                className="w-full p-5 bg-white rounded-2xl border border-blue-100 text-sm font-bold text-blue-950 placeholder-blue-900/25 outline-none focus:border-blue-500 resize-none h-24"
+                                                placeholder="Write your alert message for users (e.g. Naya update live ho gaya hai, abhi check karein!)"
+                                                value={pushAlert.body}
+                                                onChange={(e) => setPushAlert({ ...pushAlert, body: e.target.value })}
+                                            />
+                                            <div className="flex justify-end">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleSendPushBroadcast}
+                                                    disabled={sendingPush}
+                                                    className="w-full sm:w-auto px-10 py-4 bg-amber-500 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:bg-amber-600 hover:shadow-xl hover:shadow-amber-500/30 transition-all disabled:opacity-50 active:scale-95"
+                                                >
+                                                    {sendingPush ? 'Sending...' : 'Send Push Alert 🚀'}
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        {/* Daily Auto-Notification Schedule */}
+                                        <div className="relative z-10 space-y-5 p-6 rounded-[2rem] bg-gray-50/70 border border-gray-100">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                <div>
+                                                    <h4 className="text-xs font-black text-blue-950 uppercase tracking-widest">Daily Auto-Notification (1x Per Day)</h4>
+                                                    <p className="text-[10px] font-bold text-blue-900/40 uppercase tracking-wider mt-0.5">Website automatically sends 1 notification per day to all users</p>
+                                                </div>
+                                                {settings.daily_push_last_sent?.date && (
+                                                    <span className="px-3 py-1.5 rounded-xl bg-green-50 border border-green-100 text-[9px] font-black text-green-700 uppercase tracking-wider self-start">
+                                                        Last Sent: {settings.daily_push_last_sent.date} ({settings.daily_push_last_sent.sent || 0} sent)
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                <div className="md:col-span-2">
+                                                    <label className="text-[9px] font-black text-blue-900/40 uppercase tracking-widest ml-2 block mb-1">Daily Notification Title</label>
+                                                    <input
+                                                        type="text"
+                                                        className="w-full px-5 py-3.5 bg-white rounded-2xl border border-gray-200 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                                        value={settings.daily_push_config?.title || ''}
+                                                        onChange={(e) => setSettings({
+                                                            ...settings,
+                                                            daily_push_config: { ...settings.daily_push_config, title: e.target.value }
+                                                        })}
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="text-[9px] font-black text-blue-900/40 uppercase tracking-widest ml-2 block mb-1">Daily Time (PKT)</label>
+                                                    <select
+                                                        className="w-full px-5 py-3.5 bg-white rounded-2xl border border-gray-200 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                                        value={settings.daily_push_config?.hour_pkt ?? 10}
+                                                        onChange={(e) => setSettings({
+                                                            ...settings,
+                                                            daily_push_config: { ...settings.daily_push_config, hour_pkt: parseInt(e.target.value, 10) }
+                                                        })}
+                                                    >
+                                                        <option value={9}>9:00 AM PKT</option>
+                                                        <option value={10}>10:00 AM PKT</option>
+                                                        <option value={12}>12:00 PM PKT</option>
+                                                        <option value={15}>3:00 PM PKT</option>
+                                                        <option value={18}>6:00 PM PKT</option>
+                                                        <option value={21}>9:00 PM PKT</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                <div className="md:col-span-2">
+                                                    <label className="text-[9px] font-black text-blue-900/40 uppercase tracking-widest ml-2 block mb-1">Daily Message</label>
+                                                    <textarea
+                                                        className="w-full p-4 bg-white rounded-2xl border border-gray-200 text-sm font-bold text-blue-950 outline-none focus:border-blue-500 resize-none h-20"
+                                                        value={settings.daily_push_config?.body || ''}
+                                                        onChange={(e) => setSettings({
+                                                            ...settings,
+                                                            daily_push_config: { ...settings.daily_push_config, body: e.target.value }
+                                                        })}
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="text-[9px] font-black text-blue-900/40 uppercase tracking-widest ml-2 block mb-1">Open Page on Tap</label>
+                                                    <select
+                                                        className="w-full px-5 py-3.5 bg-white rounded-2xl border border-gray-200 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                                        value={settings.daily_push_config?.url || '/dashboard'}
+                                                        onChange={(e) => setSettings({
+                                                            ...settings,
+                                                            daily_push_config: { ...settings.daily_push_config, url: e.target.value }
+                                                        })}
+                                                    >
+                                                        <option value="/dashboard">Dashboard</option>
+                                                        <option value="/pricing">Pricing</option>
+                                                        <option value="/">Home</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-col sm:flex-row items-center gap-4 pt-2">
+                                                <label className="flex items-center gap-4 cursor-pointer w-full sm:w-auto px-2">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="hidden"
+                                                        checked={Boolean(settings.daily_push_config?.enabled)}
+                                                        onChange={(e) => setSettings({
+                                                            ...settings,
+                                                            daily_push_config: { ...settings.daily_push_config, enabled: e.target.checked }
+                                                        })}
+                                                    />
+                                                    <div className={`w-14 h-7 rounded-full relative transition-all duration-500 ${settings.daily_push_config?.enabled ? 'bg-blue-600' : 'bg-gray-200'}`}>
+                                                        <div className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-all duration-500 shadow-sm ${settings.daily_push_config?.enabled ? 'left-8' : 'left-1'}`} />
+                                                    </div>
+                                                    <span className="text-[10px] font-black text-blue-950 uppercase tracking-widest">Auto Daily Active</span>
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateSetting('daily_push_config', settings.daily_push_config)}
+                                                    disabled={savingSettings}
+                                                    className="w-full sm:ml-auto sm:w-auto px-10 py-4 bg-blue-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/30 transition-all disabled:opacity-50 active:scale-95"
+                                                >
+                                                    {savingSettings ? 'Saving...' : 'Save Daily Auto-Push'}
                                                 </button>
                                             </div>
                                         </div>

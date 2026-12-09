@@ -9,8 +9,20 @@ export default function Navbar() {
     const { user, isLoading, signOut } = useUser();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [isSigningOut, setIsSigningOut] = useState(false);
+    const [isStandaloneApp, setIsStandaloneApp] = useState(true);
     const pathname = usePathname();
     const router = useRouter();
+
+    useEffect(() => {
+        const standalone =
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.navigator.standalone === true;
+        setIsStandaloneApp(standalone);
+    }, []);
+
+    const handleOpenInstall = () => {
+        window.dispatchEvent(new Event('xip:trigger-install'));
+    };
 
     // Debugging coins
     useEffect(() => {
@@ -75,6 +87,15 @@ export default function Navbar() {
                 </div>
 
                 <div className="flex items-center gap-4">
+                    {!isStandaloneApp && (
+                        <button
+                            type="button"
+                            onClick={handleOpenInstall}
+                            className="md:hidden px-3 py-2 bg-blue-600 text-white text-[10px] font-black uppercase tracking-wider rounded-xl shadow-sm active:scale-95"
+                        >
+                            📲 Install App
+                        </button>
+                    )}
                     {isLoading ? (
                         <div className="h-10 w-24 bg-blue-50/50 animate-pulse rounded-xl"></div>
                     ) : user ? (
@@ -129,6 +150,15 @@ export default function Navbar() {
                         <Link href="/dashboard?tab=referral" onClick={toggleMenu} className="text-lg font-black text-blue-600 uppercase tracking-widest flex items-center gap-2">
                             <span>🤝</span> Refer & Earn
                         </Link>
+                        {!isStandaloneApp && (
+                            <button
+                                type="button"
+                                onClick={() => { handleOpenInstall(); toggleMenu(); }}
+                                className="text-left text-lg font-black text-blue-600 uppercase tracking-widest flex items-center gap-2"
+                            >
+                                <span>📲</span> Install Mobile App
+                            </button>
+                        )}
                         {user ? (
                             <>
                                 <Link href="/dashboard" onClick={toggleMenu} className="text-lg font-black text-blue-950 uppercase tracking-widest">Dashboard</Link>
