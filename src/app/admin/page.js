@@ -42,8 +42,10 @@ export default function AdminDashboard() {
     const [promoCodes, setPromoCodes] = useState([]);
     const [isSavingPromo, setIsSavingPromo] = useState(false);
     const [newPromoData, setNewPromoData] = useState({ code: '', discount_percent: 30, max_uses: '', expires_at: '' });
-    const [pushAlert, setPushAlert] = useState({ title: '', body: '', url: '/dashboard' });
+    const [pushAlert, setPushAlert] = useState({ title: '', body: '', url: '/dashboard', targetMode: 'all', userEmail: '' });
     const [sendingPush, setSendingPush] = useState(false);
+    const [directPush, setDirectPush] = useState({ title: '', body: '' });
+    const [sendingDirectPush, setSendingDirectPush] = useState(false);
     const [pushStats, setPushStats] = useState({ totalDevices: 0, uniqueUsers: 0, tableMissing: false });
 
     // Calculate total remaining images from API keys
@@ -465,17 +467,27 @@ export default function AdminDashboard() {
             showToast('Notification title aur message dono likhein.', 'error');
             return;
         }
+        if (pushAlert.targetMode === 'user' && !pushAlert.userEmail.trim()) {
+            showToast('Specific user ka email likhein ya select karein.', 'error');
+            return;
+        }
         setSendingPush(true);
         try {
+            const payload = {
+                title: pushAlert.title,
+                body: pushAlert.body,
+                url: pushAlert.url,
+                ...(pushAlert.targetMode === 'user' ? { userEmail: pushAlert.userEmail.trim() } : {})
+            };
             const res = await fetch('/api/admin/push/broadcast', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(pushAlert)
+                body: JSON.stringify(payload)
             });
             const data = await res.json();
             if (data.success) {
                 showToast(data.message || `Push sent to ${data.sent} device(s)`);
-                setPushAlert({ title: '', body: '', url: '/dashboard' });
+                setPushAlert((prev) => ({ ...prev, title: '', body: '' }));
                 fetchPushStats();
             } else {
                 showToast(data.error || 'Failed to send push alert', 'error');
@@ -484,6 +496,37 @@ export default function AdminDashboard() {
             showToast('Failed to send push alert', 'error');
         } finally {
             setSendingPush(false);
+        }
+    };
+
+    const handleSendDirectUserPush = async (targetUserId) => {
+        if (!directPush.title.trim() || !directPush.body.trim()) {
+            showToast('Notification title aur message dono likhein.', 'error');
+            return;
+        }
+        setSendingDirectPush(true);
+        try {
+            const res = await fetch('/api/admin/push/broadcast', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userId: targetUserId,
+                    title: directPush.title,
+                    body: directPush.body,
+                    url: '/dashboard'
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                showToast(data.message || 'Push sent to user!');
+                setDirectPush({ title: '', body: '' });
+            } else {
+                showToast(data.error || 'Failed to send push to user', 'error');
+            }
+        } catch (e) {
+            showToast('Failed to send push to user', 'error');
+        } finally {
+            setSendingDirectPush(false);
         }
     };
 
@@ -2409,10 +2452,47 @@ export default function AdminDashboard() {
 
                                         {/* Instant Custom Push Broadcast */}
                                         <div className="relative z-10 space-y-4 p-6 rounded-[2rem] bg-blue-50/30 border border-blue-100/60">
-                                            <div>
-                                                <h4 className="text-xs font-black text-blue-950 uppercase tracking-widest">Send Instant Push Alert</h4>
-                                                <p className="text-[10px] font-bold text-blue-900/40 uppercase tracking-wider mt-0.5">Directly notifies all subscribed mobile/browser users right now</p>
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                <div>
+                                                    <h4 className="text-xs font-black text-blue-950 uppercase tracking-widest">Send Instant Push Alert</h4>
+                                                    <p className="text-[10px] font-bold text-blue-900/40 uppercase tracking-wider mt-0.5">
+                                                        {pushAlert.targetMode === 'user' ? 'Send direct mobile notification to 1 specific user' : 'Directly notifies all subscribed mobile/browser users right now'}
+                                                    </p>
+                                                </div>
+                                                <div className="inline-flex bg-white p-1 rounded-xl border border-blue-100 self-start">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPushAlert({ ...pushAlert, targetMode: 'all' })}
+                                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${pushAlert.targetMode === 'all' ? 'bg-blue-600 text-white' : 'text-blue-950/60 hover:text-blue-950'}`}
+                                                    >
+                                                        All Users
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPushAlert({ ...pushAlert, targetMode: 'user' })}
+                                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${pushAlert.targetMode === 'user' ? 'bg-blue-600 text-white' : 'text-blue-950/60 hover:text-blue-950'}`}
+                                                    >
+                                                        Specific User
+                                                    </button>
+                                                </div>
                                             </div>
+                                            {pushAlert.targetMode === 'user' && (
+                                                <div>
+                                                    <input
+                                                        type="email"
+                                                        list="admin-push-user-emails"
+                                                        placeholder="Type or select user email (e.g. user@gmail.com)"
+                                                        className="w-full px-5 py-3.5 bg-white rounded-2xl border border-blue-200 text-sm font-bold text-blue-950 placeholder-blue-900/25 outline-none focus:border-blue-500"
+                                                        value={pushAlert.userEmail}
+                                                        onChange={(e) => setPushAlert({ ...pushAlert, userEmail: e.target.value })}
+                                                    />
+                                                    <datalist id="admin-push-user-emails">
+                                                        {users.slice(0, 200).map((u) => (
+                                                            <option key={u.id} value={u.email} />
+                                                        ))}
+                                                    </datalist>
+                                                </div>
+                                            )}
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                 <input
                                                     type="text"
@@ -3158,6 +3238,36 @@ export default function AdminDashboard() {
                                             </div>
                                         </div>
                                     </div>
+                                </div>
+                            </div>
+
+                            <div className="px-8 py-5 border-t border-blue-50 bg-amber-50/30 space-y-3">
+                                <p className="text-[10px] font-black text-blue-950 uppercase tracking-widest">🔔 Send Mobile Push Message to {selectedUser.profile.email}</p>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <input
+                                        type="text"
+                                        placeholder="Title (e.g. Support Update)"
+                                        className="px-4 py-2.5 bg-white rounded-xl border border-blue-100 text-xs font-bold text-blue-950 outline-none focus:border-blue-500"
+                                        value={directPush.title}
+                                        onChange={(e) => setDirectPush({ ...directPush, title: e.target.value })}
+                                    />
+                                    <input
+                                        type="text"
+                                        placeholder="Message for this user..."
+                                        className="sm:col-span-2 px-4 py-2.5 bg-white rounded-xl border border-blue-100 text-xs font-bold text-blue-950 outline-none focus:border-blue-500"
+                                        value={directPush.body}
+                                        onChange={(e) => setDirectPush({ ...directPush, body: e.target.value })}
+                                    />
+                                </div>
+                                <div className="flex justify-end">
+                                    <button
+                                        type="button"
+                                        disabled={sendingDirectPush}
+                                        onClick={() => handleSendDirectUserPush(selectedUser.profile.id)}
+                                        className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-50"
+                                    >
+                                        {sendingDirectPush ? 'Sending...' : 'Send Push to User 🚀'}
+                                    </button>
                                 </div>
                             </div>
 

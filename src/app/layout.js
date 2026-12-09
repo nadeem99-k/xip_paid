@@ -50,10 +50,12 @@ export default function RootLayout({ children }) {
                 window.addEventListener('beforeinstallprompt', function(e) {
                   e.preventDefault();
                   window.__xipDeferredInstallPrompt = e;
+                  try { localStorage.removeItem('xip_pwa_installed'); } catch (err) {}
                   window.dispatchEvent(new Event('xip:install-ready'));
                 });
                 window.addEventListener('appinstalled', function() {
                   window.__xipDeferredInstallPrompt = null;
+                  try { localStorage.setItem('xip_pwa_installed', '1'); } catch (err) {}
                   window.dispatchEvent(new Event('xip:app-installed'));
                 });
                 if ('serviceWorker' in navigator) {

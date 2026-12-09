@@ -17,7 +17,33 @@ export default function Navbar() {
         const standalone =
             window.matchMedia('(display-mode: standalone)').matches ||
             window.navigator.standalone === true;
-        setIsStandaloneApp(standalone);
+        let markedInstalled = false;
+        try {
+            markedInstalled = localStorage.getItem('xip_pwa_installed') === '1';
+        } catch {
+            markedInstalled = false;
+        }
+        setIsStandaloneApp(standalone || markedInstalled || Boolean(window.__xipDeferredInstallPrompt === null && markedInstalled));
+
+        if (!standalone && typeof navigator.getInstalledRelatedApps === 'function') {
+            navigator.getInstalledRelatedApps().then((apps) => {
+                if (Array.isArray(apps) && apps.length > 0) {
+                    setIsStandaloneApp(true);
+                }
+            }).catch(() => {});
+        }
+
+        const onInstalled = () => setIsStandaloneApp(true);
+        const onInstallReady = () => setIsStandaloneApp(false);
+
+        window.addEventListener('xip:app-installed', onInstalled);
+        window.addEventListener('appinstalled', onInstalled);
+        window.addEventListener('xip:install-ready', onInstallReady);
+        return () => {
+            window.removeEventListener('xip:app-installed', onInstalled);
+            window.removeEventListener('appinstalled', onInstalled);
+            window.removeEventListener('xip:install-ready', onInstallReady);
+        };
     }, []);
 
     const handleOpenInstall = () => {
