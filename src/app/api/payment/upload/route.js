@@ -79,15 +79,18 @@ export async function POST(req) {
             ...(promoCode ? { promo_code: promoCode } : {})
         };
 
-        let { error: dbError } = await adminDb
+        let { data: insertedPayment, error: dbError } = await adminDb
             .from("payments")
-            .insert([paymentRow]);
+            .insert([paymentRow])
+            .select("id")
+            .single();
 
         // Fallback if the payments table doesn't have the optional promo_code column yet
         if (dbError?.code === 'PGRST204' && dbError?.message?.includes('promo_code')) {
             console.warn("payments.promo_code column missing in DB; inserting payment without promo_code.");
             const { promo_code: _omit, ...fallbackRow } = paymentRow;
-            const retry = await adminDb.from("payments").insert([fallbackRow]);
+            const retry = await adminDb.from("payments").insert([fallbackRow]).select("id").single();
+            insertedPayment = retry.data;
             dbError = retry.error;
         }
 
@@ -110,6 +113,7 @@ export async function POST(req) {
             const ip = forwardedFor ? forwardedFor.split(',')[0].trim() : req.ip || '127.0.0.1';
 
             const notificationData = {
+                paymentId: insertedPayment?.id || null,
                 userId: user.id,
                 userName: user.full_name || user.name || user.email,
                 userEmail: user.email,

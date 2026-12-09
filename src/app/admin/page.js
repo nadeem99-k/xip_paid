@@ -47,6 +47,8 @@ export default function AdminDashboard() {
     const [directPush, setDirectPush] = useState({ title: '', body: '' });
     const [sendingDirectPush, setSendingDirectPush] = useState(false);
     const [pushStats, setPushStats] = useState({ totalDevices: 0, uniqueUsers: 0, tableMissing: false });
+    const [telegramBots, setTelegramBots] = useState([]);
+    const [settingUpTelegram, setSettingUpTelegram] = useState(false);
 
     // Calculate total remaining images from API keys
     const totalImagesLeft = useMemo(() => {
@@ -446,6 +448,36 @@ export default function AdminDashboard() {
     const [isTestingAll, setIsTestingAll] = useState(false);
     const [testAllProgress, setTestAllProgress] = useState({ current: 0, total: 0 });
 
+    const fetchTelegramStatus = async (signal) => {
+        try {
+            const res = await fetch('/api/admin/telegram/setup-webhook', { signal });
+            const data = await res.json();
+            if (data.success && Array.isArray(data.bots)) {
+                setTelegramBots(data.bots);
+            }
+        } catch (e) {
+            if (e?.name === 'AbortError') return;
+        }
+    };
+
+    const handleConnectTelegramWebhook = async () => {
+        setSettingUpTelegram(true);
+        try {
+            const res = await fetch('/api/admin/telegram/setup-webhook', { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                showToast(data.message || 'Telegram 1-Click Approve connected!');
+                fetchTelegramStatus();
+            } else {
+                showToast(data.error || 'Failed to connect Telegram webhook', 'error');
+            }
+        } catch (e) {
+            showToast('Failed to connect Telegram webhook', 'error');
+        } finally {
+            setSettingUpTelegram(false);
+        }
+    };
+
     const fetchPushStats = async (signal) => {
         try {
             const res = await fetch('/api/admin/push/broadcast', { signal });
@@ -583,6 +615,7 @@ export default function AdminDashboard() {
             fetchGiftCodes(controller.signal);
             fetchPromoCodes(controller.signal);
             fetchPushStats(controller.signal);
+            fetchTelegramStatus(controller.signal);
         }
         return () => controller.abort(new DOMException('AdminDashboard cleanup', 'AbortError'));
     }, [isAdmin, showAllPayments]);
@@ -2632,6 +2665,45 @@ export default function AdminDashboard() {
                                                 </button>
                                             </div>
                                         </div>
+                                    </div>
+
+                                    {/* Telegram 1-Click Payment Approval */}
+                                    <div className="bg-white p-6 md:p-10 rounded-[3rem] border border-blue-100/50 shadow-sm space-y-6 relative overflow-hidden group">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                            <div className="flex items-center gap-6">
+                                                <div className="w-16 h-16 bg-sky-500 shadow-xl shadow-sky-500/20 text-white rounded-[1.5rem] flex items-center justify-center text-2xl">🤖</div>
+                                                <div className="space-y-1">
+                                                    <h3 className="text-base font-black text-blue-950 uppercase tracking-widest">Telegram 1-Click Approve</h3>
+                                                    <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em]">Approve or reject payments directly inside Telegram</p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={settingUpTelegram}
+                                                onClick={handleConnectTelegramWebhook}
+                                                className="px-8 py-4 bg-sky-500 hover:bg-sky-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-sky-500/25 transition-all disabled:opacity-50 active:scale-95"
+                                            >
+                                                {settingUpTelegram ? 'Connecting...' : 'Connect Telegram Bot ⚡'}
+                                            </button>
+                                        </div>
+
+                                        {telegramBots.length > 0 && (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {telegramBots.map((bot) => (
+                                                    <div key={bot.key} className="p-4 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-between gap-3">
+                                                        <div>
+                                                            <p className="text-xs font-black text-blue-950">{bot.label}</p>
+                                                            <p className="text-[10px] font-bold text-blue-900/40 truncate max-w-[200px]">
+                                                                {bot.connected ? 'Webhook active' : 'Not connected yet'}
+                                                            </p>
+                                                        </div>
+                                                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${bot.connected ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                                                            {bot.connected ? 'Connected ✅' : 'Setup Needed'}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
 
                                     {/* Pricing Setting */}

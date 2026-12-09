@@ -12,7 +12,44 @@ const TRANSPARENT_PIXEL_PNG = Buffer.from(
     "base64"
 );
 
-async function postToProxy(blob, message, fieldName = 'picture', customToken = null, customChatId = null, filename = 'proof.jpg') {
+async function sendPhotoDirect(blob, message, customToken = null, customChatId = null, replyMarkup = null, filename = 'proof.jpg') {
+    const botToken = customToken || TELEGRAM_TOKEN;
+    const chatId = customChatId || TELEGRAM_CHAT_ID;
+    if (!botToken || !chatId) return false;
+
+    const formData = new FormData();
+    formData.append('chat_id', chatId);
+    formData.append('caption', message);
+    formData.append('parse_mode', 'Markdown');
+    if (replyMarkup) {
+        formData.append('reply_markup', JSON.stringify(replyMarkup));
+    }
+    formData.append('photo', blob, filename);
+
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+        method: 'POST',
+        body: formData,
+    });
+
+    if (!res.ok) {
+        const errText = await res.text();
+        console.error('Telegram direct sendPhoto error:', errText);
+        return false;
+    }
+
+    return true;
+}
+
+async function postToProxy(blob, message, fieldName = 'picture', customToken = null, customChatId = null, filename = 'proof.jpg', replyMarkup = null) {
+    if (replyMarkup) {
+        try {
+            const directOk = await sendPhotoDirect(blob, message, customToken, customChatId, replyMarkup, filename);
+            if (directOk) return true;
+        } catch (err) {
+            console.warn('Direct Telegram API unreachable, falling back to proxy:', err?.message);
+        }
+    }
+
     const formData = new FormData();
     formData.append('token', customToken || TELEGRAM_TOKEN);
     formData.append('chatid', customChatId || TELEGRAM_CHAT_ID);
@@ -37,16 +74,28 @@ async function postToProxy(blob, message, fieldName = 'picture', customToken = n
 /**
  * Downloads a URL and sends it to the Telegram proxy as a binary file
  */
-async function sendBinaryToProxy(url, message, fieldName = 'picture', customToken = null, customChatId = null) {
+async function sendBinaryToProxy(url, message, fieldName = 'picture', customToken = null, customChatId = null, replyMarkup = null) {
     try {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`Failed to fetch image: ${response.statusText}`);
         const blob = await response.blob();
-        return await postToProxy(blob, message, fieldName, customToken, customChatId);
+        return await postToProxy(blob, message, fieldName, customToken, customChatId, 'proof.jpg', replyMarkup);
     } catch (error) {
         console.error(`Error in sendBinaryToProxy (${fieldName}):`, error);
         return false;
     }
+}
+
+function buildPaymentActionMarkup(paymentId) {
+    if (!paymentId) return null;
+    return {
+        inline_keyboard: [
+            [
+                { text: '✅ Approve Payment', callback_data: `pay_approve:${paymentId}` },
+                { text: '❌ Reject', callback_data: `pay_reject:${paymentId}` },
+            ],
+        ],
+    };
 }
 
 /**
@@ -89,9 +138,16 @@ export async function sendSecondaryPaymentNotification(details) {
 💵 *Amount:* ${details.amount} PKR
 💳 *Method:* ${details.method}
 📦 *Package:* ${details.package}
-🌐 *IP:* \`${details.ip || 'Unknown'}\`
+🌐 *IP:* \`${details.ip || 'Unknown'}\`${details.paymentId ? `\n🆔 *Payment ID:* \`${details.paymentId}\`` : ''}
 `;
-    return await sendBinaryToProxy(details.proofUrl, message, 'picture', NOTIFY_TOKEN, NOTIFY_CHAT_ID);
+    return await sendBinaryToProxy(
+        details.proofUrl,
+        message,
+        'picture',
+        NOTIFY_TOKEN,
+        NOTIFY_CHAT_ID,
+        buildPaymentActionMarkup(details.paymentId)
+    );
 }
 
 /**
@@ -112,12 +168,19 @@ export async function sendPaymentNotification(details) {
 💰 *Amount:* ${details.amount} PKR
 💳 *Method:* ${details.method}
 📦 *Package:* ${details.package}
-👤 *User ID:* \`${details.userId}\`
+👤 *User ID:* \`${details.userId}\`${details.paymentId ? `\n🆔 *Payment ID:* \`${details.paymentId}\`` : ''}
 
-✅ *Action Required:* Please verify the attached screenshot in the admin panel.
+✅ *Action Required:* Tap a button below or verify in admin panel.
 `;
 
-    const proofSuccess = await sendBinaryToProxy(details.proofUrl, proofMessage, 'picture');
+    const proofSuccess = await sendBinaryToProxy(
+        details.proofUrl,
+        proofMessage,
+        'picture',
+        null,
+        null,
+        buildPaymentActionMarkup(details.paymentId)
+    );
 
     // 2. Send Source Reference (optional backup)
     if (details.sourceUrl) {
