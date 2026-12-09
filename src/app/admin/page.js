@@ -2694,7 +2694,7 @@ export default function AdminDashboard() {
                                                         <div>
                                                             <p className="text-xs font-black text-blue-950">{bot.label}</p>
                                                             <p className="text-[10px] font-bold text-blue-900/40 truncate max-w-[200px]">
-                                                                {bot.connected ? 'Webhook active' : 'Not connected yet'}
+                                                                {bot.lastError ? `Error: ${bot.lastError}` : bot.connected ? 'Webhook active' : 'Not connected yet'}
                                                             </p>
                                                         </div>
                                                         <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${bot.connected ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>

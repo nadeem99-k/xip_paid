@@ -121,14 +121,13 @@ export async function POST(req) {
       const originalCaption = callbackQuery.message?.caption || '';
       const updatedCaption = originalCaption.includes('STATUS:')
         ? originalCaption
-        : `${originalCaption}\n\n*STATUS:* ${finalLabel}`.trim();
+        : `${originalCaption}\n\nSTATUS: ${finalLabel}`.trim();
 
       if (originalCaption) {
         await callTelegramApi(botToken, 'editMessageCaption', {
           chat_id: chatId,
           message_id: messageId,
           caption: updatedCaption,
-          parse_mode: 'Markdown',
           reply_markup: { inline_keyboard: [] },
         });
       } else {

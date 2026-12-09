@@ -37,12 +37,18 @@ export async function updateSession(request) {
         data: { user },
     } = await supabase.auth.getUser()
 
+    const pathname = request.nextUrl.pathname;
+    const isPublicWebhookOrCron =
+        pathname.startsWith('/api/telegram/webhook') ||
+        pathname.startsWith('/api/cron/');
+
     // Protect routes that require authentication
     if (
         !user &&
-        (request.nextUrl.pathname.startsWith('/dashboard') ||
-            request.nextUrl.pathname.startsWith('/admin') ||
-            request.nextUrl.pathname.startsWith('/api/'))
+        !isPublicWebhookOrCron &&
+        (pathname.startsWith('/dashboard') ||
+            pathname.startsWith('/admin') ||
+            pathname.startsWith('/api/'))
     ) {
         // Handle API routes differently to avoid returning HTML to fetch calls
         if (request.nextUrl.pathname.startsWith('/api/')) {
