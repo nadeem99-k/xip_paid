@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { supabase as adminDb } from "@/lib/supabase";
+import { sendDuplicateAccountAlert } from "@/lib/telegram";
 
 const ADMIN_EMAILS = ['nadeemalikalhoro310@gmail.com'];
 
@@ -125,14 +126,16 @@ export async function getAuthenticatedUser(ipAddress = null) {
 
         // ANTI-MULTI-ACCOUNT CHECK
         let isFlagged = false;
+        let existingIpCount = 0;
         if (ipAddress && ipAddress !== 'unknown') {
             const { count } = await adminDb
                 .from("users")
                 .select('*', { count: 'exact', head: true })
                 .eq('ip_address', ipAddress);
             
-            if (count >= 2) {
-                console.warn(`[Auth Helpers] IP ${ipAddress} has ${count} accounts. Flagging new account as BANNED.`);
+            existingIpCount = count || 0;
+            if (existingIpCount >= 2) {
+                console.warn(`[Auth Helpers] IP ${ipAddress} has ${existingIpCount} accounts. Flagging new account as BANNED.`);
                 isFlagged = true;
             }
         }
@@ -185,6 +188,14 @@ export async function getAuthenticatedUser(ipAddress = null) {
         } else {
             console.log("[Auth Helpers] Successfully created user record for:", newUser.email);
             dbUser = newUser;
+            if (isFlagged) {
+                sendDuplicateAccountAlert({
+                    userId: newUser.id,
+                    email: newUser.email,
+                    ipAddress,
+                    existingCount: existingIpCount,
+                }).catch(() => {});
+            }
         }
 
         // Process referral if code exists in cookies (OAuth flow)

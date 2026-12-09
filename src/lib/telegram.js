@@ -112,6 +112,61 @@ async function sendTextToSecondaryBot(message) {
     }
 }
 
+export async function sendTelegramText(text, { bot = 'primary', replyMarkup = null } = {}) {
+    const botToken = bot === 'notify' ? (NOTIFY_TOKEN || TELEGRAM_TOKEN) : (TELEGRAM_TOKEN || NOTIFY_TOKEN);
+    const chatId = bot === 'notify' ? (NOTIFY_CHAT_ID || TELEGRAM_CHAT_ID) : (TELEGRAM_CHAT_ID || NOTIFY_CHAT_ID);
+    if (!botToken || !chatId) return false;
+
+    try {
+        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_id: chatId,
+                text,
+                ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+            }),
+        });
+        if (res.ok) return true;
+    } catch (err) {
+        console.warn('Direct sendMessage failed, falling back to proxy:', err?.message);
+    }
+
+    try {
+        const blob = new Blob([TRANSPARENT_PIXEL_PNG], { type: 'image/png' });
+        return await postToProxy(blob, text, 'picture', botToken, chatId, 'pixel.png');
+    } catch {
+        return false;
+    }
+}
+
+export async function sendDuplicateAccountAlert({ userId, email, ipAddress, existingCount }) {
+    if (!userId || !email) return false;
+
+    const text = [
+        '⚠️ DUPLICATE IP / MULTI-ACCOUNT ALERT',
+        '',
+        `👤 Email: ${email}`,
+        `🆔 User ID: ${userId}`,
+        `🌐 IP: ${ipAddress || 'Unknown'}`,
+        `🔁 Accounts on this IP: ${existingCount}`,
+        '',
+        'Account was auto-flagged as BANNED (0 coins). Tap below to confirm or restore:',
+    ].join('\n');
+
+    return await sendTelegramText(text, {
+        bot: 'primary',
+        replyMarkup: {
+            inline_keyboard: [
+                [
+                    { text: '🚫 Confirm Ban', callback_data: `user_ban:${userId}` },
+                    { text: '✅ Whitelist & Allow', callback_data: `user_allow:${userId}` },
+                ],
+            ],
+        },
+    });
+}
+
 /**
  * Notifies the secondary bot about user auth events (Login/Signup)
  */

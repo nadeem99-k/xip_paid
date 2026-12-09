@@ -1,5 +1,12 @@
 import { NextResponse } from 'next/server';
 import { processPaymentDecision } from '@/lib/payment-approval';
+import {
+  adjustUserCoins,
+  buildUserKeyboard,
+  formatUserSummary,
+  handleTelegramCommand,
+  setUserStatus,
+} from '@/lib/telegram-commands';
 
 function resolveBotToken(botParam, chatId) {
   if (botParam === 'notify' && process.env.NOTIFY_BOT_TOKEN) {
@@ -15,10 +22,7 @@ function resolveBotToken(botParam, chatId) {
 }
 
 function isAuthorizedTelegramChat(chatId, fromId) {
-  const allowedIds = [
-    process.env.TELEGRAM_CHAT_ID,
-    process.env.NOTIFY_CHAT_ID,
-  ]
+  const allowedIds = [process.env.TELEGRAM_CHAT_ID, process.env.NOTIFY_CHAT_ID]
     .filter(Boolean)
     .map((id) => String(id).trim());
 
@@ -44,59 +48,30 @@ async function callTelegramApi(botToken, method, body) {
   }
 }
 
-export async function POST(req) {
-  try {
-    const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-    if (expectedSecret) {
-      const incomingSecret = req.headers.get('x-telegram-bot-api-secret-token');
-      if (incomingSecret !== expectedSecret) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-      }
-    }
+async function handleCallbackQuery(callbackQuery, botParam) {
+  const chatId = callbackQuery.message?.chat?.id;
+  const fromId = callbackQuery.from?.id;
+  const messageId = callbackQuery.message?.message_id;
+  const botToken = resolveBotToken(botParam, chatId);
 
-    const update = await req.json().catch(() => null);
-    const callbackQuery = update?.callback_query;
+  if (!isAuthorizedTelegramChat(chatId, fromId)) {
+    await callTelegramApi(botToken, 'answerCallbackQuery', {
+      callback_query_id: callbackQuery.id,
+      text: 'Unauthorized chat.',
+      show_alert: true,
+    });
+    return;
+  }
 
-    // Acknowledge non-callback updates quietly
-    if (!callbackQuery) {
-      return NextResponse.json({ ok: true });
-    }
+  const data = callbackQuery.data || '';
 
-    const botParam = req.nextUrl.searchParams.get('bot');
-    const chatId = callbackQuery.message?.chat?.id;
-    const fromId = callbackQuery.from?.id;
-    const messageId = callbackQuery.message?.message_id;
-    const botToken = resolveBotToken(botParam, chatId);
-
-    if (!isAuthorizedTelegramChat(chatId, fromId)) {
-      await callTelegramApi(botToken, 'answerCallbackQuery', {
-        callback_query_id: callbackQuery.id,
-        text: 'Unauthorized chat.',
-        show_alert: true,
-      });
-      return NextResponse.json({ ok: true });
-    }
-
-    const data = callbackQuery.data || '';
-    let action = null;
-    let paymentId = null;
-
-    if (data.startsWith('pay_approve:')) {
-      action = 'approve';
-      paymentId = data.slice('pay_approve:'.length).trim();
-    } else if (data.startsWith('pay_reject:')) {
-      action = 'reject';
-      paymentId = data.slice('pay_reject:'.length).trim();
-    } else {
-      await callTelegramApi(botToken, 'answerCallbackQuery', {
-        callback_query_id: callbackQuery.id,
-      });
-      return NextResponse.json({ ok: true });
-    }
-
+  // 1. Payment Approve / Reject
+  if (data.startsWith('pay_approve:') || data.startsWith('pay_reject:')) {
+    const action = data.startsWith('pay_approve:') ? 'approve' : 'reject';
+    const paymentId = data.split(':')[1]?.trim();
     const result = await processPaymentDecision(paymentId, action);
 
-    let popupText = result.ok
+    const popupText = result.ok
       ? action === 'approve'
         ? '✅ Payment Approved! Coins added & user notified.'
         : '❌ Payment Rejected & user notified.'
@@ -110,7 +85,6 @@ export async function POST(req) {
       show_alert: !result.ok,
     });
 
-    // Update the Telegram message to remove buttons and show final status
     if (chatId && messageId && (result.ok || result.alreadyProcessed)) {
       const finalLabel = result.ok
         ? action === 'approve'
@@ -137,6 +111,120 @@ export async function POST(req) {
           reply_markup: { inline_keyboard: [] },
         });
       }
+    }
+    return;
+  }
+
+  // 2. User Coins Adjustment (user_coins:<userId>:<delta>)
+  if (data.startsWith('user_coins:')) {
+    const [, userId, deltaStr] = data.split(':');
+    const delta = parseInt(deltaStr, 10);
+    if (!userId || !Number.isFinite(delta)) return;
+
+    const res = await adjustUserCoins(userId, delta);
+    await callTelegramApi(botToken, 'answerCallbackQuery', {
+      callback_query_id: callbackQuery.id,
+      text: res.ok ? `🪙 Balance updated: ${res.newBalance} coins` : `⚠️ ${res.error}`,
+      show_alert: !res.ok,
+    });
+
+    if (res.ok && chatId && messageId) {
+      const updatedText = await formatUserSummary(res.user);
+      await callTelegramApi(botToken, 'editMessageText', {
+        chat_id: chatId,
+        message_id: messageId,
+        text: updatedText,
+        reply_markup: buildUserKeyboard(res.user),
+      });
+    }
+    return;
+  }
+
+  // 3. User Ban / Unban / Whitelist-Allow
+  if (data.startsWith('user_ban:') || data.startsWith('user_unban:') || data.startsWith('user_allow:')) {
+    const [prefix, userId] = data.split(':');
+    const mode = prefix === 'user_ban' ? 'ban' : prefix === 'user_allow' ? 'allow' : 'unban';
+    const res = await setUserStatus(userId, mode);
+
+    const statusLabel =
+      mode === 'ban'
+        ? '🚫 User Banned'
+        : mode === 'allow'
+          ? '✅ Whitelisted & Restored'
+          : '✅ User Unbanned';
+
+    await callTelegramApi(botToken, 'answerCallbackQuery', {
+      callback_query_id: callbackQuery.id,
+      text: res.ok ? statusLabel : `⚠️ ${res.error}`,
+      show_alert: !res.ok,
+    });
+
+    if (res.ok && chatId && messageId) {
+      const currentText = callbackQuery.message?.text || '';
+      if (currentText.startsWith('👤 USER DETAILS')) {
+        const updatedText = await formatUserSummary(res.user);
+        await callTelegramApi(botToken, 'editMessageText', {
+          chat_id: chatId,
+          message_id: messageId,
+          text: updatedText,
+          reply_markup: buildUserKeyboard(res.user),
+        });
+      } else {
+        const updatedText = currentText.includes('ACTION:')
+          ? currentText
+          : `${currentText}\n\nACTION: ${statusLabel}`.trim();
+        await callTelegramApi(botToken, 'editMessageText', {
+          chat_id: chatId,
+          message_id: messageId,
+          text: updatedText,
+          reply_markup: { inline_keyboard: [] },
+        });
+      }
+    }
+    return;
+  }
+
+  await callTelegramApi(botToken, 'answerCallbackQuery', {
+    callback_query_id: callbackQuery.id,
+  });
+}
+
+async function handleIncomingMessage(message, botParam) {
+  const chatId = message?.chat?.id;
+  const fromId = message?.from?.id;
+  const text = message?.text || '';
+
+  if (!text.startsWith('/')) return;
+  if (!isAuthorizedTelegramChat(chatId, fromId)) return;
+
+  const botToken = resolveBotToken(botParam, chatId);
+  const reply = await handleTelegramCommand(text);
+  if (!reply?.text) return;
+
+  await callTelegramApi(botToken, 'sendMessage', {
+    chat_id: chatId,
+    text: reply.text,
+    ...(reply.replyMarkup ? { reply_markup: reply.replyMarkup } : {}),
+  });
+}
+
+export async function POST(req) {
+  try {
+    const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    if (expectedSecret) {
+      const incomingSecret = req.headers.get('x-telegram-bot-api-secret-token');
+      if (incomingSecret !== expectedSecret) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    }
+
+    const update = await req.json().catch(() => null);
+    const botParam = req.nextUrl.searchParams.get('bot');
+
+    if (update?.callback_query) {
+      await handleCallbackQuery(update.callback_query, botParam);
+    } else if (update?.message) {
+      await handleIncomingMessage(update.message, botParam);
     }
 
     return NextResponse.json({ ok: true });

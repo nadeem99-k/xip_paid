@@ -38,11 +38,14 @@ export async function GET() {
         try {
           const res = await fetch(`https://api.telegram.org/bot${bot.token}/getWebhookInfo`);
           const data = await res.json();
+          const url = data?.result?.url || '';
+          const allowed = Array.isArray(data?.result?.allowed_updates) ? data.result.allowed_updates : [];
+          const hasAllUpdates = allowed.includes('callback_query') && allowed.includes('message');
           return {
             key: bot.key,
             label: bot.label,
-            connected: Boolean(data?.result?.url && data.result.url.includes('/api/telegram/webhook')),
-            url: data?.result?.url || '',
+            connected: Boolean(url && url.includes('/api/telegram/webhook') && hasAllUpdates),
+            url,
             lastError: data?.result?.last_error_message || null,
           };
         } catch (err) {
@@ -100,7 +103,7 @@ export async function POST(req) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               url: webhookUrl,
-              allowed_updates: ['callback_query'],
+              allowed_updates: ['callback_query', 'message'],
               ...(secretToken ? { secret_token: secretToken } : {}),
             }),
           });
