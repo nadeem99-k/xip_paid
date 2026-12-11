@@ -8,7 +8,7 @@ export default function Footer() {
     const isAuthPage = pathname === '/login' || pathname === '/signup';
 
     return (
-        <footer className="w-full pt-16 pb-28 md:py-24 px-6 border-t border-blue-50 bg-blue-50/30">
+        <footer className="w-full pt-16 pb-32 md:py-24 pl-4 pr-12 sm:px-6 border-t border-blue-50 bg-blue-50/30">
             <div className="max-w-7xl mx-auto grid sm:grid-cols-2 md:grid-cols-4 gap-12 md:gap-16 text-center md:text-left">
                 <div className="sm:col-span-2 space-y-6 md:space-y-8">
                     <div className="flex justify-center md:justify-start">

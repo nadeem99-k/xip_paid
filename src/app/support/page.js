@@ -135,7 +135,7 @@ export default function SupportPage() {
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         className="w-full h-14 bg-white border border-blue-100 rounded-2xl px-5 focus:border-blue-500 focus:outline-none transition-all text-sm"
-                                        placeholder="you@domain.com"
+                                        placeholder="Enter your email address"
                                     />
                                 </div>
                                 <div className="space-y-2">

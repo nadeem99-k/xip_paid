@@ -208,7 +208,7 @@ export default function Home() {
         </div>
 
         {/* Split Hero Content */}
-        <div className="relative z-20 max-w-7xl mx-auto w-full px-6 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <div className="relative z-20 max-w-7xl mx-auto w-full pl-4 pr-12 sm:px-6 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <div className="lg:col-span-7 text-center lg:text-left flex flex-col items-center lg:items-start animate-fade-in-up">
             <div className="inline-flex items-center gap-2.5 px-4 py-1.5 bg-blue-600/95 backdrop-blur-md text-white text-[10px] font-black tracking-[0.28em] uppercase rounded-full mb-6 border border-white/30 shadow-lg shadow-blue-600/20">
               <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
@@ -317,7 +317,7 @@ export default function Home() {
       </section>
 
       {/* Trust Stats */}
-      <section className="w-full max-w-6xl mx-auto px-6 -mt-10 md:-mt-14 relative z-30">
+      <section className="w-full max-w-6xl mx-auto pl-4 pr-12 sm:px-6 -mt-10 md:-mt-14 relative z-30">
         <Reveal>
           <div className="grid grid-cols-2 md:grid-cols-4 text-center bg-white/95 backdrop-blur-xl rounded-[2rem] md:rounded-[2.5rem] p-3 md:p-4 border border-blue-100 shadow-xl shadow-blue-950/[0.05] divide-y md:divide-y-0 md:divide-x divide-blue-50">
             <div className="p-5 md:p-6">
@@ -341,7 +341,7 @@ export default function Home() {
       </section>
 
       {/* Interactive Studio Modes Explorer */}
-      <section className="w-full py-20 md:py-28 px-6 max-w-7xl mx-auto">
+      <section className="w-full py-20 md:py-28 pl-4 pr-12 sm:px-6 max-w-7xl mx-auto">
         <Reveal>
           <div className="text-center mb-12 md:mb-16 space-y-3">
             <span className="inline-block px-3.5 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black tracking-widest uppercase border border-blue-100">
@@ -443,7 +443,7 @@ export default function Home() {
       </section>
 
       {/* Workflow Section */}
-      <section className="w-full py-16 md:py-24 px-6 max-w-7xl mx-auto">
+      <section className="w-full py-16 md:py-24 pl-4 pr-12 sm:px-6 max-w-7xl mx-auto">
         <Reveal>
           <div className="grid lg:grid-cols-2 gap-12 md:gap-20 items-center">
             <div className="space-y-6 md:space-y-8">
@@ -522,7 +522,7 @@ export default function Home() {
       </section>
 
       {/* Bento Features */}
-      <section className="w-full py-20 md:py-28 px-6 bg-blue-50/40 border-y border-blue-50">
+      <section className="w-full py-20 md:py-28 pl-4 pr-12 sm:px-6 bg-blue-50/40 border-y border-blue-50">
         <div className="max-w-7xl mx-auto">
           <Reveal>
             <div className="text-center mb-14 md:mb-16 space-y-3">
@@ -613,7 +613,7 @@ export default function Home() {
       </section>
 
       {/* Live Coin Packs Preview */}
-      <section className="w-full py-20 md:py-28 px-6 max-w-7xl mx-auto">
+      <section className="w-full py-20 md:py-28 pl-4 pr-12 sm:px-6 max-w-7xl mx-auto">
         <Reveal>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
             <div className="space-y-3">
@@ -683,7 +683,7 @@ export default function Home() {
       </section>
 
       {/* Smooth FAQ Accordion */}
-      <section className="w-full py-12 md:py-20 px-6 max-w-4xl mx-auto">
+      <section className="w-full pt-12 pb-24 md:py-20 pl-4 pr-12 sm:px-6 max-w-4xl mx-auto">
         <Reveal>
           <div className="text-center mb-10 space-y-2">
             <span className="inline-block px-3.5 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black tracking-widest uppercase border border-blue-100">
@@ -735,7 +735,7 @@ export default function Home() {
       </section>
 
       {/* Bottom CTA Banner */}
-      <section className="w-full py-16 md:py-24 px-6">
+      <section className="w-full pt-8 pb-28 md:py-24 pl-4 pr-12 sm:px-6">
         <Reveal>
           <div className="max-w-5xl mx-auto bg-gradient-to-br from-blue-600 to-blue-700 rounded-[2.5rem] md:rounded-[3rem] p-10 md:p-16 text-center text-white shadow-2xl shadow-blue-600/20 relative overflow-hidden">
             <div className="absolute -top-24 -right-24 w-64 h-64 bg-white/10 rounded-full blur-3xl pointer-events-none" />

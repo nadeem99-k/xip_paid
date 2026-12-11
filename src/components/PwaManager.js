@@ -313,7 +313,7 @@ export default function PwaManager() {
   }
 
   return (
-    <div className="fixed bottom-3 left-3 right-16 sm:right-auto sm:left-6 sm:bottom-6 sm:w-80 z-[95]">
+    <div className="fixed bottom-3 left-3 right-12 sm:right-auto sm:left-6 sm:bottom-6 sm:w-80 z-[95]">
       <div className="bg-white/95 backdrop-blur-xl border border-blue-100 rounded-2xl p-3 sm:p-3.5 shadow-[0_18px_45px_rgba(15,23,42,0.12)] text-blue-950 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">

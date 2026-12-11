@@ -30,6 +30,9 @@ export default function PricingPage() {
     const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
     const [paymentInfo, setPaymentInfo] = useState(DEFAULT_PAYMENT_METHODS);
     const [paymentMethod, setPaymentMethod] = useState('easypaisa');
+    const [flashSaleEndMs, setFlashSaleEndMs] = useState(null);
+    const [serverOffsetMs, setServerOffsetMs] = useState(0);
+    const [timeLeft, setTimeLeft] = useState(null);
 
     useEffect(() => {
         fetch('/api/settings')
@@ -48,10 +51,55 @@ export default function PricingPage() {
                             setPaymentMethod('jazzcash');
                         }
                     }
+
+                    const flashSale = data.flashSale || data.settings.find(s => s.key === 'flash_sale')?.value;
+                    const offset = data.serverTime ? Date.parse(data.serverTime) - Date.now() : 0;
+                    const validOffset = Number.isFinite(offset) ? offset : 0;
+                    if (flashSale?.enabled !== false && flashSale?.endsAt) {
+                        const endMs = Date.parse(flashSale.endsAt);
+                        if (Number.isFinite(endMs) && endMs > Date.now() + validOffset) {
+                            setServerOffsetMs(validOffset);
+                            setFlashSaleEndMs(endMs);
+                        } else {
+                            setFlashSaleEndMs(null);
+                            setTimeLeft(null);
+                        }
+                    }
                 }
             })
             .catch(err => console.error('Settings fetch error:', err));
     }, []);
+
+    useEffect(() => {
+        if (!flashSaleEndMs) {
+            setTimeLeft(null);
+            return;
+        }
+
+        const computeRemaining = () => {
+            const diff = flashSaleEndMs - (Date.now() + serverOffsetMs);
+            if (diff <= 0) {
+                setTimeLeft(null);
+                return false;
+            }
+            const totalSeconds = Math.floor(diff / 1000);
+            const d = Math.floor(totalSeconds / 86400);
+            const h = Math.floor((totalSeconds % 86400) / 3600);
+            const m = Math.floor((totalSeconds % 3600) / 60);
+            const s = totalSeconds % 60;
+            setTimeLeft({ d, h, m, s });
+            return true;
+        };
+
+        if (!computeRemaining()) return;
+        const timer = setInterval(() => {
+            if (!computeRemaining()) {
+                clearInterval(timer);
+            }
+        }, 1000);
+
+        return () => clearInterval(timer);
+    }, [flashSaleEndMs, serverOffsetMs]);
 
     const handleCopy = (text, field) => {
         navigator.clipboard.writeText(text);
@@ -150,20 +198,43 @@ export default function PricingPage() {
     const finalPrice = selectedPack ? getDiscountedPrice(selectedPack.price) : 0;
 
     return (
-        <div className="pt-28 sm:pt-32 pb-24 px-4 sm:px-6 min-h-screen bg-white text-blue-950">
+        <div className="pt-28 sm:pt-32 pb-28 sm:pb-24 pl-4 pr-12 sm:px-6 min-h-screen bg-white text-blue-950">
             <div className="max-w-6xl mx-auto space-y-12 sm:space-y-20 animate-slide-up">
                 {/* Sale Banner */}
                 <div className="relative overflow-hidden bg-blue-600 rounded-[2rem] sm:rounded-[2.5rem] p-6 sm:p-8 md:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl shadow-blue-600/20">
                     <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none"></div>
                     <div className="space-y-2 text-center md:text-left relative z-10">
-                        <div className="inline-block px-3 py-1 bg-white/20 rounded-lg text-[10px] font-black uppercase tracking-widest mb-1">Special Offer</div>
+                        <div className="inline-block px-3 py-1 bg-white/20 rounded-lg text-[10px] font-black uppercase tracking-widest mb-1">
+                            {timeLeft ? 'Flash Sale Active' : 'Special Offer'}
+                        </div>
                         <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tighter">UP TO 50% DISCOUNT! 🎁</h2>
                         <p className="text-blue-100 text-[10px] font-bold uppercase tracking-widest opacity-90">Unlock Premium Models &amp; Unlimited Speed Now</p>
                     </div>
-                    <div className="relative z-10 px-5 py-3 bg-white/15 backdrop-blur-md rounded-2xl text-center">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-blue-100">Instant Activation</p>
-                        <p className="text-sm sm:text-base font-black tracking-tight">EasyPaisa &amp; JazzCash</p>
-                    </div>
+                    {timeLeft ? (
+                        <div className="flex items-center justify-center gap-2 sm:gap-3 relative z-10">
+                            {[
+                                { value: timeLeft.d, label: 'Days' },
+                                { value: timeLeft.h, label: 'Hrs' },
+                                { value: timeLeft.m, label: 'Mins' },
+                                { value: timeLeft.s, label: 'Secs' },
+                            ].map((unit, idx) => (
+                                <React.Fragment key={unit.label}>
+                                    {idx > 0 && <span className="text-lg sm:text-2xl font-black mb-5">:</span>}
+                                    <div className="flex flex-col items-center">
+                                        <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/[0.15] backdrop-blur-md rounded-2xl flex items-center justify-center text-lg sm:text-2xl font-black">
+                                            {String(unit.value).padStart(2, '0')}
+                                        </div>
+                                        <span className="text-[8px] font-black mt-1.5 uppercase tracking-widest opacity-70">{unit.label}</span>
+                                    </div>
+                                </React.Fragment>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="relative z-10 px-5 py-3 bg-white/15 backdrop-blur-md rounded-2xl text-center">
+                            <p className="text-[10px] font-black uppercase tracking-widest text-blue-100">Instant Activation</p>
+                            <p className="text-sm sm:text-base font-black tracking-tight">EasyPaisa &amp; JazzCash</p>
+                        </div>
+                    )}
                 </div>
 
                 <div className="text-center space-y-4 md:space-y-6 max-w-2xl mx-auto">
