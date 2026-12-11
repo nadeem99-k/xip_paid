@@ -10,6 +10,22 @@ import FomoNotification from "@/components/FomoNotification";
 import PwaManager from "@/components/PwaManager";
 import Head from 'next/head';
 
+const HOMEPAGE_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'XIP AI',
+  url: 'https://xippaid.cv/',
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Web',
+  description:
+    'XIP AI is a premium AI image studio featuring Face Swap, HD Photo Clear, Mask Eraser, and photorealistic photo edits with fast 0.8s processing in your browser.',
+  offers: {
+    '@type': 'Offer',
+    price: '50',
+    priceCurrency: 'PKR',
+  },
+};
+
 export default function RootLayout({ children }) {
   const pathname = usePathname();
   const isDashboard = pathname?.startsWith('/dashboard');
@@ -33,6 +49,12 @@ export default function RootLayout({ children }) {
         <title>{pageTitle}</title>
         <meta name="description" content="Generate high-quality AI images, professional renders, and creative visual transformations. Join 800+ users worldwide." />
         {pathname === '/' && <link rel="canonical" href="https://xippaid.cv/" />}
+        {pathname === '/' && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(HOMEPAGE_JSON_LD) }}
+          />
+        )}
         
         {/* Open Graph / Facebook */}
         <meta property="og:type" content="website" />
