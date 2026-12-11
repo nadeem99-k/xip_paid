@@ -44,9 +44,12 @@ export default function AdminDashboard() {
     const [newPromoData, setNewPromoData] = useState({ code: '', discount_percent: 30, max_uses: '', expires_at: '' });
     const [pushAlert, setPushAlert] = useState({ title: '', body: '', url: '/dashboard', targetMode: 'all', userEmail: '' });
     const [sendingPush, setSendingPush] = useState(false);
+    const [runningDailyPush, setRunningDailyPush] = useState(false);
     const [directPush, setDirectPush] = useState({ title: '', body: '' });
     const [sendingDirectPush, setSendingDirectPush] = useState(false);
-    const [pushStats, setPushStats] = useState({ totalDevices: 0, uniqueUsers: 0, tableMissing: false });
+    const [pushStats, setPushStats] = useState({ totalDevices: 0, uniqueUsers: 0, paidPushUsers: 0, appInstalledPushUsers: 0, appInstalledUsers: 0, tableMissing: false });
+    const [userFilter, setUserFilter] = useState('all'); // 'all' | 'paid' | 'push' | 'app' | 'free'
+    const [appPushFilter, setAppPushFilter] = useState('all'); // 'all' | 'push' | 'app'
     const [telegramBots, setTelegramBots] = useState([]);
     const [settingUpTelegram, setSettingUpTelegram] = useState(false);
 
@@ -240,6 +243,7 @@ export default function AdminDashboard() {
                     : { ...DEFAULT_PAYMENT_METHODS };
                 settingsObj.daily_push_config = {
                     enabled: true,
+                    audience: 'all',
                     title: '✨ XIP AI Daily Reminder',
                     body: 'Aaj ka 1 Free Coin claim karna na bhulein! Studio open karein aur AI photos banayein.',
                     url: '/dashboard',
@@ -486,6 +490,9 @@ export default function AdminDashboard() {
                 setPushStats({
                     totalDevices: data.totalDevices || 0,
                     uniqueUsers: data.uniqueUsers || 0,
+                    paidPushUsers: data.paidPushUsers || 0,
+                    appInstalledPushUsers: data.appInstalledPushUsers || 0,
+                    appInstalledUsers: data.appInstalledUsers || 0,
                     tableMissing: Boolean(data.tableMissing)
                 });
             }
@@ -509,6 +516,7 @@ export default function AdminDashboard() {
                 title: pushAlert.title,
                 body: pushAlert.body,
                 url: pushAlert.url,
+                targetMode: pushAlert.targetMode,
                 ...(pushAlert.targetMode === 'user' ? { userEmail: pushAlert.userEmail.trim() } : {})
             };
             const res = await fetch('/api/admin/push/broadcast', {
@@ -528,6 +536,29 @@ export default function AdminDashboard() {
             showToast('Failed to send push alert', 'error');
         } finally {
             setSendingPush(false);
+        }
+    };
+
+    const handleRunDailyAutoPushNow = async () => {
+        setRunningDailyPush(true);
+        try {
+            const res = await fetch('/api/admin/push/broadcast', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ runDailyNow: true })
+            });
+            const data = await res.json();
+            if (data.success) {
+                showToast(data.message || 'Auto-notification sent!');
+                fetchPushStats();
+                fetchSettings();
+            } else {
+                showToast(data.error || 'Failed to run auto-notification', 'error');
+            }
+        } catch (e) {
+            showToast('Failed to run auto-notification', 'error');
+        } finally {
+            setRunningDailyPush(false);
         }
     };
 
@@ -922,6 +953,21 @@ export default function AdminDashboard() {
     };
 
     // --- Filtering & Pagination Logic ---
+    const paidUsers = useMemo(() => {
+        return (users || [])
+            .filter(u => u.is_paid)
+            .sort((a, b) => (b.total_paid_amount || 0) - (a.total_paid_amount || 0));
+    }, [users]);
+
+    const appOrPushUsers = useMemo(() => {
+        return (users || [])
+            .filter(u => u.pwa_installed || u.push_allowed)
+            .sort((a, b) => {
+                const timeA = new Date(a.push_subscribed_at || a.pwa_installed_at || a.created_at || 0).getTime();
+                const timeB = new Date(b.push_subscribed_at || b.pwa_installed_at || b.created_at || 0).getTime();
+                return timeB - timeA;
+            });
+    }, [users]);
 
     const filteredData = useMemo(() => {
         const query = searchQuery.toLowerCase();
@@ -935,11 +981,35 @@ export default function AdminDashboard() {
                 (p.method && p.method.toLowerCase().includes(query))
             );
         } else if (activeTab === 'users') {
-            data = users.filter(u =>
+            data = users.filter(u => {
+                const matchesSearch =
+                    (u.email && u.email.toLowerCase().includes(query)) ||
+                    (u.id && u.id.toLowerCase().includes(query)) ||
+                    (u.role && u.role.toLowerCase().includes(query));
+                if (!matchesSearch) return false;
+                if (userFilter === 'paid') return Boolean(u.is_paid);
+                if (userFilter === 'push') return Boolean(u.push_allowed);
+                if (userFilter === 'app') return Boolean(u.pwa_installed);
+                if (userFilter === 'free') return !u.is_paid;
+                return true;
+            });
+        } else if (activeTab === 'paid-users') {
+            data = paidUsers.filter(u =>
                 (u.email && u.email.toLowerCase().includes(query)) ||
                 (u.id && u.id.toLowerCase().includes(query)) ||
-                (u.role && u.role.toLowerCase().includes(query))
+                (u.last_paid_package && u.last_paid_package.toLowerCase().includes(query))
             );
+        } else if (activeTab === 'app-push') {
+            data = appOrPushUsers.filter(u => {
+                const matchesSearch =
+                    (u.email && u.email.toLowerCase().includes(query)) ||
+                    (u.id && u.id.toLowerCase().includes(query)) ||
+                    (u.device_info && u.device_info.toLowerCase().includes(query));
+                if (!matchesSearch) return false;
+                if (appPushFilter === 'push') return Boolean(u.push_allowed);
+                if (appPushFilter === 'app') return Boolean(u.pwa_installed);
+                return true;
+            });
         } else if (activeTab === 'support') {
             data = tickets.filter(t =>
                 (t.email && t.email.toLowerCase().includes(query)) ||
@@ -965,7 +1035,7 @@ export default function AdminDashboard() {
             );
         }
         return data;
-    }, [activeTab, payments, users, tickets, generations, apiKeys, searchQuery]);
+    }, [activeTab, payments, users, paidUsers, appOrPushUsers, userFilter, appPushFilter, tickets, generations, apiKeys, giftCodes, searchQuery]);
 
     const paginatedData = useMemo(() => {
         const start = (currentPage - 1) * itemsPerPage;
@@ -977,7 +1047,7 @@ export default function AdminDashboard() {
     // Reset page on tab/search change
     useEffect(() => {
         setCurrentPage(1);
-    }, [activeTab, searchQuery]);
+    }, [activeTab, searchQuery, userFilter, appPushFilter]);
 
 
     if ((isLoading || loading) && !isAdmin) return (
@@ -1102,7 +1172,7 @@ export default function AdminDashboard() {
                 {/* Controls Section - Hidden Navigation on Mobile (moved to bottom nav) */}
                 <div className="flex flex-col lg:flex-row gap-6 justify-between items-start lg:items-center sticky top-20 z-30 bg-white/80 backdrop-blur-xl p-4 -mx-4 rounded-3xl border border-blue-50/50 shadow-sm">
                     <div className="hidden md:flex gap-2 overflow-x-auto w-full lg:w-auto pb-2 lg:pb-0 scrollbar-hide">
-                        {['payments', 'users', 'generations', 'gallery', 'analytics', 'api-keys', 'moderation', 'gift-codes', 'promo-codes', 'settings', 'support'].map((tab) => (
+                        {['payments', 'users', 'paid-users', 'app-push', 'generations', 'gallery', 'analytics', 'api-keys', 'moderation', 'gift-codes', 'promo-codes', 'settings', 'support'].map((tab) => (
                             <button
                                 key={tab}
                                 onClick={() => setActiveTab(tab)}
@@ -1113,6 +1183,8 @@ export default function AdminDashboard() {
                             >
                                 {tab === 'payments' && `Payments (${payments.length})`}
                                 {tab === 'users' && `Users (${users.length})`}
+                                {tab === 'paid-users' && `💰 Paid Users (${paidUsers.length})`}
+                                {tab === 'app-push' && `📲 App & Push (${appOrPushUsers.length})`}
                                 {tab === 'generations' && `Log (${generations.length})`}
                                 {tab === 'gallery' && `Gallery`}
                                 {tab === 'analytics' && `Analytics 📈`}
@@ -1471,6 +1543,306 @@ export default function AdminDashboard() {
                     )}
 
 
+                    {/* Users Quick Filter Strip */}
+                    {activeTab === 'users' && (
+                        <div className="p-4 sm:p-6 bg-blue-50/30 border-b border-blue-50 flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap gap-2">
+                                {[
+                                    { id: 'all', label: `All (${users.length})` },
+                                    { id: 'paid', label: `💰 Paid (${paidUsers.length})` },
+                                    { id: 'push', label: `🔔 Push Allowed (${users.filter(u => u.push_allowed).length})` },
+                                    { id: 'app', label: `📲 App Installed (${users.filter(u => u.pwa_installed).length})` },
+                                    { id: 'free', label: `🆓 Free (${users.filter(u => !u.is_paid).length})` }
+                                ].map((f) => (
+                                    <button
+                                        key={f.id}
+                                        type="button"
+                                        onClick={() => setUserFilter(f.id)}
+                                        className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${userFilter === f.id
+                                            ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                                            : 'bg-white text-blue-950/60 border border-blue-100 hover:border-blue-300'
+                                        }`}
+                                    >
+                                        {f.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Paid Users Overview & Quick Notify */}
+                    {activeTab === 'paid-users' && (
+                        <div className="p-6 space-y-6 bg-gradient-to-br from-green-50/80 to-blue-50/60 border-b border-green-100">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div className="space-y-1">
+                                    <h2 className="text-xl font-black text-blue-950 uppercase tracking-widest">💰 Paid Users</h2>
+                                    <p className="text-[10px] font-bold text-green-700/70 uppercase tracking-widest">
+                                        Users with approved coin purchases — sorted by total spend
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setPushAlert((prev) => ({ ...prev, targetMode: 'paid' }));
+                                        setActiveTab('app-push');
+                                    }}
+                                    className="px-6 py-3 bg-amber-500 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all shadow-lg shadow-amber-500/20 self-start md:self-auto"
+                                >
+                                    🔔 Send / Auto-Notify Paid Users →
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div className="bg-white p-5 rounded-2xl border border-green-100 shadow-sm">
+                                    <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-1">Total Paid Users</div>
+                                    <div className="text-3xl font-black text-green-600">{paidUsers.length}</div>
+                                </div>
+                                <div className="bg-white p-5 rounded-2xl border border-blue-100 shadow-sm">
+                                    <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-1">Paid Revenue</div>
+                                    <div className="text-3xl font-black text-blue-950">
+                                        Rs {paidUsers.reduce((sum, u) => sum + (u.total_paid_amount || 0), 0).toLocaleString()}
+                                    </div>
+                                </div>
+                                <div className="bg-white p-5 rounded-2xl border border-amber-100 shadow-sm">
+                                    <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-1">Paid + Push Allowed</div>
+                                    <div className="text-3xl font-black text-amber-600">
+                                        {paidUsers.filter(u => u.push_allowed).length}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* App Installed & Notification Allowed Users + Auto Push */}
+                    {activeTab === 'app-push' && (
+                        <div className="p-6 space-y-6 bg-gradient-to-br from-amber-50/60 via-white to-blue-50/60 border-b border-blue-100">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div className="space-y-1">
+                                    <h2 className="text-xl font-black text-blue-950 uppercase tracking-widest">📲 App Installed &amp; Push Allowed Users</h2>
+                                    <p className="text-[10px] font-bold text-blue-900/50 uppercase tracking-widest">
+                                        Includes all previously subscribed devices &amp; newly tracked app installs
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {[
+                                        { id: 'all', label: `All (${appOrPushUsers.length})` },
+                                        { id: 'push', label: `🔔 Push Allowed (${users.filter(u => u.push_allowed).length})` },
+                                        { id: 'app', label: `📲 App Installed (${users.filter(u => u.pwa_installed).length})` },
+                                    ].map((f) => (
+                                        <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => setAppPushFilter(f.id)}
+                                            className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${appPushFilter === f.id
+                                                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                                                : 'bg-white text-blue-950/60 border border-blue-100 hover:border-blue-300'
+                                            }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Stats Strip */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="bg-white p-5 rounded-2xl border border-amber-100 shadow-sm">
+                                    <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-1">Push Allowed Users</div>
+                                    <div className="text-3xl font-black text-amber-600">{users.filter(u => u.push_allowed).length}</div>
+                                </div>
+                                <div className="bg-white p-5 rounded-2xl border border-blue-100 shadow-sm">
+                                    <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-1">App Installed Users</div>
+                                    <div className="text-3xl font-black text-blue-600">{users.filter(u => u.pwa_installed).length}</div>
+                                </div>
+                                <div className="bg-white p-5 rounded-2xl border border-purple-100 shadow-sm">
+                                    <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-1">Active Devices</div>
+                                    <div className="text-3xl font-black text-purple-600">{pushStats.totalDevices}</div>
+                                </div>
+                                <div className="bg-white p-5 rounded-2xl border border-green-100 shadow-sm">
+                                    <div className="text-[10px] font-black text-blue-900/40 uppercase tracking-widest mb-1">Paid + Push</div>
+                                    <div className="text-3xl font-black text-green-600">{paidUsers.filter(u => u.push_allowed).length}</div>
+                                </div>
+                            </div>
+
+                            {/* Instant & Auto Notification Controls */}
+                            <div className="grid lg:grid-cols-2 gap-6">
+                                {/* Instant Push */}
+                                <div className="bg-white p-6 rounded-[2rem] border border-blue-100 shadow-sm space-y-4">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <h3 className="text-xs font-black text-blue-950 uppercase tracking-widest">🚀 Send Instant Push Alert</h3>
+                                        <span className="text-[9px] font-bold text-blue-500 uppercase tracking-wider">Target Audience</span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {[
+                                            { id: 'all', label: 'All Push Users' },
+                                            { id: 'paid', label: '💰 Paid Only' },
+                                            { id: 'app_installed', label: '📲 App Installed' },
+                                            { id: 'user', label: '1 User' },
+                                        ].map((t) => (
+                                            <button
+                                                key={t.id}
+                                                type="button"
+                                                onClick={() => setPushAlert({ ...pushAlert, targetMode: t.id })}
+                                                className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${pushAlert.targetMode === t.id
+                                                    ? 'bg-blue-600 text-white shadow-sm'
+                                                    : 'bg-blue-50 text-blue-950/60 hover:bg-blue-100'
+                                                }`}
+                                            >
+                                                {t.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {pushAlert.targetMode === 'user' && (
+                                        <input
+                                            type="email"
+                                            list="admin-push-user-emails"
+                                            placeholder="Type or select user email..."
+                                            className="w-full px-4 py-3 bg-blue-50/40 rounded-xl border border-blue-100 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                            value={pushAlert.userEmail}
+                                            onChange={(e) => setPushAlert({ ...pushAlert, userEmail: e.target.value })}
+                                        />
+                                    )}
+                                    <div className="grid sm:grid-cols-2 gap-3">
+                                        <input
+                                            type="text"
+                                            placeholder="Notification Title"
+                                            className="w-full px-4 py-3 bg-blue-50/40 rounded-xl border border-blue-100 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                            value={pushAlert.title}
+                                            onChange={(e) => setPushAlert({ ...pushAlert, title: e.target.value })}
+                                        />
+                                        <select
+                                            className="w-full px-4 py-3 bg-blue-50/40 rounded-xl border border-blue-100 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                            value={pushAlert.url}
+                                            onChange={(e) => setPushAlert({ ...pushAlert, url: e.target.value })}
+                                        >
+                                            <option value="/dashboard">Open Dashboard</option>
+                                            <option value="/pricing">Open Pricing</option>
+                                            <option value="/">Open Home</option>
+                                            <option value="/support">Open Support</option>
+                                        </select>
+                                    </div>
+                                    <textarea
+                                        className="w-full p-4 bg-blue-50/40 rounded-xl border border-blue-100 text-sm font-bold text-blue-950 outline-none focus:border-blue-500 resize-none h-20"
+                                        placeholder="Write push notification message..."
+                                        value={pushAlert.body}
+                                        onChange={(e) => setPushAlert({ ...pushAlert, body: e.target.value })}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleSendPushBroadcast}
+                                        disabled={sendingPush}
+                                        className="w-full py-3.5 bg-amber-500 text-white rounded-xl font-black text-[10px] uppercase tracking-[0.2em] hover:bg-amber-600 transition-all disabled:opacity-50"
+                                    >
+                                        {sendingPush ? 'Sending...' : 'Send Push Now 🚀'}
+                                    </button>
+                                </div>
+
+                                {/* Daily Auto-Notification */}
+                                <div className="bg-white p-6 rounded-[2rem] border border-blue-100 shadow-sm space-y-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <h3 className="text-xs font-black text-blue-950 uppercase tracking-widest">⚡ Daily Auto-Notification</h3>
+                                            <p className="text-[10px] font-bold text-blue-900/40 uppercase tracking-wider">Automatic 1x/day push schedule</p>
+                                        </div>
+                                        {settings.daily_push_last_sent?.date && (
+                                            <span className="px-3 py-1 rounded-lg bg-green-50 border border-green-100 text-[9px] font-black text-green-700 uppercase">
+                                                Last: {settings.daily_push_last_sent.date} ({settings.daily_push_last_sent.sent || 0} sent)
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="grid sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="text-[9px] font-black text-blue-900/40 uppercase tracking-widest ml-1 block mb-1">Auto Audience</label>
+                                            <select
+                                                className="w-full px-4 py-3 bg-blue-50/40 rounded-xl border border-blue-100 text-xs font-bold text-blue-950 outline-none focus:border-blue-500"
+                                                value={settings.daily_push_config?.audience || 'all'}
+                                                onChange={(e) => setSettings({
+                                                    ...settings,
+                                                    daily_push_config: { ...settings.daily_push_config, audience: e.target.value }
+                                                })}
+                                            >
+                                                <option value="all">All Push Allowed Users</option>
+                                                <option value="paid">Paid Users Only</option>
+                                                <option value="app_installed">App Installed Only</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-[9px] font-black text-blue-900/40 uppercase tracking-widest ml-1 block mb-1">Time (PKT)</label>
+                                            <select
+                                                className="w-full px-4 py-3 bg-blue-50/40 rounded-xl border border-blue-100 text-xs font-bold text-blue-950 outline-none focus:border-blue-500"
+                                                value={settings.daily_push_config?.hour_pkt ?? 10}
+                                                onChange={(e) => setSettings({
+                                                    ...settings,
+                                                    daily_push_config: { ...settings.daily_push_config, hour_pkt: parseInt(e.target.value, 10) }
+                                                })}
+                                            >
+                                                <option value={9}>9:00 AM PKT</option>
+                                                <option value={10}>10:00 AM PKT</option>
+                                                <option value={12}>12:00 PM PKT</option>
+                                                <option value={15}>3:00 PM PKT</option>
+                                                <option value={18}>6:00 PM PKT</option>
+                                                <option value={21}>9:00 PM PKT</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        placeholder="Daily Auto Title"
+                                        className="w-full px-4 py-3 bg-blue-50/40 rounded-xl border border-blue-100 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                        value={settings.daily_push_config?.title || ''}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            daily_push_config: { ...settings.daily_push_config, title: e.target.value }
+                                        })}
+                                    />
+                                    <textarea
+                                        className="w-full p-4 bg-blue-50/40 rounded-xl border border-blue-100 text-sm font-bold text-blue-950 outline-none focus:border-blue-500 resize-none h-20"
+                                        placeholder="Daily Auto Message"
+                                        value={settings.daily_push_config?.body || ''}
+                                        onChange={(e) => setSettings({
+                                            ...settings,
+                                            daily_push_config: { ...settings.daily_push_config, body: e.target.value }
+                                        })}
+                                    />
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <label className="flex items-center gap-2.5 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                className="hidden"
+                                                checked={Boolean(settings.daily_push_config?.enabled)}
+                                                onChange={(e) => setSettings({
+                                                    ...settings,
+                                                    daily_push_config: { ...settings.daily_push_config, enabled: e.target.checked }
+                                                })}
+                                            />
+                                            <div className={`w-12 h-6 rounded-full relative transition-all ${settings.daily_push_config?.enabled ? 'bg-blue-600' : 'bg-gray-200'}`}>
+                                                <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full transition-all shadow-sm ${settings.daily_push_config?.enabled ? 'left-6' : 'left-0.5'}`} />
+                                            </div>
+                                            <span className="text-[10px] font-black text-blue-950 uppercase tracking-wider">Auto Active</span>
+                                        </label>
+                                        <div className="flex gap-2 ml-auto">
+                                            <button
+                                                type="button"
+                                                onClick={() => updateSetting('daily_push_config', settings.daily_push_config)}
+                                                disabled={savingSettings}
+                                                className="px-4 py-2.5 bg-blue-600 text-white rounded-xl font-black text-[10px] uppercase tracking-wider hover:bg-blue-700 disabled:opacity-50"
+                                            >
+                                                {savingSettings ? 'Saving...' : 'Save Auto'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handleRunDailyAutoPushNow}
+                                                disabled={runningDailyPush}
+                                                className="px-4 py-2.5 bg-green-600 text-white rounded-xl font-black text-[10px] uppercase tracking-wider hover:bg-green-700 disabled:opacity-50"
+                                            >
+                                                {runningDailyPush ? 'Running...' : 'Run Now ⚡'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
                     {!['settings', 'analytics', 'moderation', 'promo-codes'].includes(activeTab) && paginatedData.length === 0 && (
                         <div className="flex flex-col items-center justify-center py-32 space-y-6">
                             <div className="w-24 h-24 bg-blue-50 rounded-[2.5rem] flex items-center justify-center text-4xl opacity-50 grayscale animate-pulse">
@@ -1511,6 +1883,26 @@ export default function AdminDashboard() {
                                                     <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Coins</th>
                                                     <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">IP Address</th>
                                                     <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Joined</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40 text-right">Actions</th>
+                                                </>
+                                            )}
+                                            {activeTab === 'paid-users' && (
+                                                <>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Paid User</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Total Paid</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Orders / Last Pack</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Coins</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">App / Push</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40 text-right">Actions</th>
+                                                </>
+                                            )}
+                                            {activeTab === 'app-push' && (
+                                                <>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">User</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">App &amp; Push Status</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Account Type</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Device</th>
+                                                    <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40">Updated</th>
                                                     <th className="p-6 text-[10px] font-black uppercase tracking-[0.2em] text-blue-950/40 text-right">Actions</th>
                                                 </>
                                             )}
@@ -1608,7 +2000,18 @@ export default function AdminDashboard() {
                                                     <>
                                                         <td className="p-6">
                                                             <div className="font-bold text-blue-950 text-sm">{item.email}</div>
-                                                            <div className="text-[9px] text-blue-900/30 font-black tracking-widest uppercase mt-1">{item.id.slice(-8)}</div>
+                                                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                                                <span className="text-[9px] text-blue-900/30 font-black tracking-widest uppercase">{item.id.slice(-8)}</span>
+                                                                {item.is_paid && (
+                                                                    <span className="px-2 py-0.5 bg-green-50 text-green-700 border border-green-100 rounded-md text-[8px] font-black uppercase">💰 Paid Rs {item.total_paid_amount}</span>
+                                                                )}
+                                                                {item.pwa_installed && (
+                                                                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded-md text-[8px] font-black uppercase">📲 App</span>
+                                                                )}
+                                                                {item.push_allowed && (
+                                                                    <span className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded-md text-[8px] font-black uppercase">🔔 Push</span>
+                                                                )}
+                                                            </div>
                                                         </td>
                                                         <td className="p-6">
                                                             <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${item.role === 'admin' ? 'bg-red-50 text-red-500' : 'bg-gray-50 text-gray-500'}`}>
@@ -1639,6 +2042,121 @@ export default function AdminDashboard() {
                                                                     <button onClick={() => handleUserAction(item.id, 'unban')} className="p-2 bg-green-50 text-green-600 rounded-xl hover:bg-green-600 hover:text-white transition-all" title='Unban User'>🔓</button>
                                                                 ) : (
                                                                     <button onClick={() => handleUserAction(item.id, 'ban')} className="p-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all" title='Ban User'>🚫</button>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    </>
+                                                )}
+
+                                                {/* Paid Users Rows */}
+                                                {activeTab === 'paid-users' && (
+                                                    <>
+                                                        <td className="p-6">
+                                                            <div className="font-bold text-blue-950 text-sm">{item.email}</div>
+                                                            <div className="text-[9px] text-blue-900/30 font-black tracking-widest uppercase mt-1">{item.id.slice(-8)}</div>
+                                                        </td>
+                                                        <td className="p-6">
+                                                            <span className="text-base font-black text-green-600">Rs {item.total_paid_amount?.toLocaleString() || 0}</span>
+                                                        </td>
+                                                        <td className="p-6">
+                                                            <div className="text-xs font-bold text-blue-950">{item.paid_count} order{item.paid_count === 1 ? '' : 's'}</div>
+                                                            <div className="text-[10px] font-bold text-blue-900/40">
+                                                                {item.last_paid_package || 'Pack'} • {item.last_paid_at ? new Date(item.last_paid_at).toLocaleDateString() : '---'}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-6">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-black text-blue-950">{item.coins || 0}</span>
+                                                                <button onClick={() => handleUpdateCoins(item)} className="text-blue-400 hover:text-blue-600">✏️</button>
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-6">
+                                                            <div className="flex flex-wrap gap-1.5">
+                                                                {item.push_allowed ? (
+                                                                    <span className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-100 rounded-lg text-[9px] font-black uppercase">🔔 Push ({item.push_devices_count || 1})</span>
+                                                                ) : (
+                                                                    <span className="px-2.5 py-1 bg-gray-50 text-gray-400 rounded-lg text-[9px] font-black uppercase">No Push</span>
+                                                                )}
+                                                                {item.pwa_installed && (
+                                                                    <span className="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-lg text-[9px] font-black uppercase">📲 App</span>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-6 text-right">
+                                                            <div className="flex justify-end gap-2">
+                                                                <button onClick={() => fetchUserProfile(item.id)} className="px-3 py-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-600 hover:text-white transition-all text-[10px] font-black uppercase">👁️ Profile</button>
+                                                                {item.push_allowed && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setPushAlert((prev) => ({ ...prev, targetMode: 'user', userEmail: item.email }));
+                                                                            setActiveTab('app-push');
+                                                                        }}
+                                                                        className="px-3 py-2 bg-amber-50 text-amber-700 border border-amber-100 rounded-xl hover:bg-amber-500 hover:text-white transition-all text-[10px] font-black uppercase"
+                                                                    >
+                                                                        🔔 Push
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    </>
+                                                )}
+
+                                                {/* App & Push Users Rows */}
+                                                {activeTab === 'app-push' && (
+                                                    <>
+                                                        <td className="p-6">
+                                                            <div className="font-bold text-blue-950 text-sm">{item.email}</div>
+                                                            <div className="text-[9px] text-blue-900/30 font-black tracking-widest uppercase mt-1">{item.id.slice(-8)}</div>
+                                                        </td>
+                                                        <td className="p-6">
+                                                            <div className="flex flex-wrap gap-1.5">
+                                                                {item.push_allowed && (
+                                                                    <span className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-100 rounded-lg text-[9px] font-black uppercase">
+                                                                        🔔 Push Allowed ({item.push_devices_count || 1})
+                                                                    </span>
+                                                                )}
+                                                                {item.pwa_installed && (
+                                                                    <span className="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-lg text-[9px] font-black uppercase">
+                                                                        📲 App Installed
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-6">
+                                                            {item.is_paid ? (
+                                                                <span className="px-2.5 py-1 bg-green-50 text-green-700 border border-green-100 rounded-lg text-[9px] font-black uppercase">
+                                                                    💰 Paid (Rs {item.total_paid_amount})
+                                                                </span>
+                                                            ) : (
+                                                                <span className="px-2.5 py-1 bg-gray-50 text-gray-500 rounded-lg text-[9px] font-black uppercase">Free</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="p-6">
+                                                            <div className="text-[10px] font-bold text-blue-950/60 max-w-[180px] truncate" title={item.device_info || ''}>
+                                                                {item.device_info
+                                                                    ? (/android/i.test(item.device_info) ? '📱 Android' : /iphone|ipad/i.test(item.device_info) ? '📱 iOS' : '💻 Desktop')
+                                                                    : 'Browser'}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-6">
+                                                            <div className="text-[10px] font-bold text-blue-950/40 uppercase">
+                                                                {(item.push_subscribed_at || item.pwa_installed_at)
+                                                                    ? new Date(item.push_subscribed_at || item.pwa_installed_at).toLocaleDateString()
+                                                                    : new Date(item.created_at).toLocaleDateString()}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-6 text-right">
+                                                            <div className="flex justify-end gap-2">
+                                                                <button onClick={() => fetchUserProfile(item.id)} className="px-3 py-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-600 hover:text-white transition-all text-[10px] font-black uppercase">👁️ Profile</button>
+                                                                {item.push_allowed && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setPushAlert((prev) => ({ ...prev, targetMode: 'user', userEmail: item.email }))}
+                                                                        className="px-3 py-2 bg-amber-50 text-amber-700 border border-amber-100 rounded-xl hover:bg-amber-500 hover:text-white transition-all text-[10px] font-black uppercase"
+                                                                    >
+                                                                        🔔 Notify
+                                                                    </button>
                                                                 )}
                                                             </div>
                                                         </td>
@@ -1891,8 +2409,17 @@ export default function AdminDashboard() {
                                                 <div className="flex justify-between items-start">
                                                     <div className="flex-1 min-w-0">
                                                         <h3 className="font-bold text-blue-950 text-sm break-all">{item.email}</h3>
-                                                        <div className="flex items-center gap-2 mt-2">
+                                                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
                                                             <span className={`inline-block px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest ${item.role === 'admin' ? 'bg-red-50 text-red-500' : item.package === 'banned' ? 'bg-red-50 text-red-600' : 'bg-gray-50 text-gray-500'}`}>{item.role === 'admin' ? 'ADMIN' : item.package === 'banned' ? 'BANNED' : 'USER'}</span>
+                                                            {item.is_paid && (
+                                                                <span className="px-2 py-0.5 bg-green-50 text-green-700 border border-green-100 rounded text-[8px] font-black uppercase">💰 Paid Rs {item.total_paid_amount}</span>
+                                                            )}
+                                                            {item.pwa_installed && (
+                                                                <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded text-[8px] font-black uppercase">📲 App</span>
+                                                            )}
+                                                            {item.push_allowed && (
+                                                                <span className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded text-[8px] font-black uppercase">🔔 Push</span>
+                                                            )}
                                                             <span className="text-[8px] text-blue-400 font-bold">Joined {new Date(item.created_at).toLocaleDateString()}</span>
                                                             {item.ip_address && (
                                                                 <div className="mt-1 flex items-center gap-1.5">
@@ -1932,6 +2459,93 @@ export default function AdminDashboard() {
                                                             className="py-3 bg-red-50 text-red-600 border border-red-100 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all flex items-center justify-center gap-1"
                                                         >
                                                             🚫 Ban User
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </>
+                                        )}
+
+                                        {/* Paid Users Mobile Cards */}
+                                        {activeTab === 'paid-users' && (
+                                            <>
+                                                <div className="space-y-2">
+                                                    <h3 className="font-bold text-blue-950 text-sm break-all">{item.email}</h3>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        <span className="px-2.5 py-1 bg-green-50 text-green-700 border border-green-100 rounded-lg text-[9px] font-black uppercase">
+                                                            💰 Rs {item.total_paid_amount?.toLocaleString() || 0} ({item.paid_count} orders)
+                                                        </span>
+                                                        {item.push_allowed && (
+                                                            <span className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-100 rounded-lg text-[9px] font-black uppercase">🔔 Push</span>
+                                                        )}
+                                                        {item.pwa_installed && (
+                                                            <span className="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-lg text-[9px] font-black uppercase">📲 App</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center justify-between bg-blue-50/50 p-3 rounded-2xl text-xs font-bold text-blue-950">
+                                                    <span>{item.last_paid_package || 'Pack'}</span>
+                                                    <span>{item.coins || 0} Coins</span>
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <button
+                                                        onClick={() => fetchUserProfile(item.id)}
+                                                        className="py-3 bg-blue-50 text-blue-600 border border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest"
+                                                    >
+                                                        👁️ Profile
+                                                    </button>
+                                                    {item.push_allowed && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setPushAlert((prev) => ({ ...prev, targetMode: 'user', userEmail: item.email }));
+                                                                setActiveTab('app-push');
+                                                            }}
+                                                            className="py-3 bg-amber-50 text-amber-700 border border-amber-100 rounded-xl text-[10px] font-black uppercase tracking-widest"
+                                                        >
+                                                            🔔 Notify
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </>
+                                        )}
+
+                                        {/* App & Push Mobile Cards */}
+                                        {activeTab === 'app-push' && (
+                                            <>
+                                                <div className="space-y-2">
+                                                    <h3 className="font-bold text-blue-950 text-sm break-all">{item.email}</h3>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {item.push_allowed && (
+                                                            <span className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-100 rounded-lg text-[9px] font-black uppercase">
+                                                                🔔 Push ({item.push_devices_count || 1})
+                                                            </span>
+                                                        )}
+                                                        {item.pwa_installed && (
+                                                            <span className="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-lg text-[9px] font-black uppercase">
+                                                                📲 App Installed
+                                                            </span>
+                                                        )}
+                                                        {item.is_paid && (
+                                                            <span className="px-2.5 py-1 bg-green-50 text-green-700 border border-green-100 rounded-lg text-[9px] font-black uppercase">
+                                                                💰 Paid Rs {item.total_paid_amount}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <button
+                                                        onClick={() => fetchUserProfile(item.id)}
+                                                        className="py-3 bg-blue-50 text-blue-600 border border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest"
+                                                    >
+                                                        👁️ Profile
+                                                    </button>
+                                                    {item.push_allowed && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPushAlert((prev) => ({ ...prev, targetMode: 'user', userEmail: item.email }))}
+                                                            className="py-3 bg-amber-50 text-amber-700 border border-amber-100 rounded-xl text-[10px] font-black uppercase tracking-widest"
+                                                        >
+                                                            🔔 Notify
                                                         </button>
                                                     )}
                                                 </div>
@@ -2492,13 +3106,27 @@ export default function AdminDashboard() {
                                                         {pushAlert.targetMode === 'user' ? 'Send direct mobile notification to 1 specific user' : 'Directly notifies all subscribed mobile/browser users right now'}
                                                     </p>
                                                 </div>
-                                                <div className="inline-flex bg-white p-1 rounded-xl border border-blue-100 self-start">
+                                                <div className="inline-flex flex-wrap bg-white p-1 rounded-xl border border-blue-100 self-start gap-1">
                                                     <button
                                                         type="button"
                                                         onClick={() => setPushAlert({ ...pushAlert, targetMode: 'all' })}
                                                         className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${pushAlert.targetMode === 'all' ? 'bg-blue-600 text-white' : 'text-blue-950/60 hover:text-blue-950'}`}
                                                     >
                                                         All Users
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPushAlert({ ...pushAlert, targetMode: 'paid' })}
+                                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${pushAlert.targetMode === 'paid' ? 'bg-blue-600 text-white' : 'text-blue-950/60 hover:text-blue-950'}`}
+                                                    >
+                                                        💰 Paid Only
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPushAlert({ ...pushAlert, targetMode: 'app_installed' })}
+                                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${pushAlert.targetMode === 'app_installed' ? 'bg-blue-600 text-white' : 'text-blue-950/60 hover:text-blue-950'}`}
+                                                    >
+                                                        📲 App Installed
                                                     </button>
                                                     <button
                                                         type="button"
@@ -2637,6 +3265,21 @@ export default function AdminDashboard() {
                                                         <option value="/">Home</option>
                                                     </select>
                                                 </div>
+                                                <div>
+                                                    <label className="text-[9px] font-black text-blue-900/40 uppercase tracking-widest ml-2 block mb-1">Daily Auto Audience</label>
+                                                    <select
+                                                        className="w-full px-5 py-3.5 bg-white rounded-2xl border border-gray-200 text-sm font-bold text-blue-950 outline-none focus:border-blue-500"
+                                                        value={settings.daily_push_config?.audience || 'all'}
+                                                        onChange={(e) => setSettings({
+                                                            ...settings,
+                                                            daily_push_config: { ...settings.daily_push_config, audience: e.target.value }
+                                                        })}
+                                                    >
+                                                        <option value="all">All Subscribed Users</option>
+                                                        <option value="paid">Paid Users Only</option>
+                                                        <option value="app_installed">App Installed Users Only</option>
+                                                    </select>
+                                                </div>
                                             </div>
 
                                             <div className="flex flex-col sm:flex-row items-center gap-4 pt-2">
@@ -2655,14 +3298,24 @@ export default function AdminDashboard() {
                                                     </div>
                                                     <span className="text-[10px] font-black text-blue-950 uppercase tracking-widest">Auto Daily Active</span>
                                                 </label>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateSetting('daily_push_config', settings.daily_push_config)}
-                                                    disabled={savingSettings}
-                                                    className="w-full sm:ml-auto sm:w-auto px-10 py-4 bg-blue-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/30 transition-all disabled:opacity-50 active:scale-95"
-                                                >
-                                                    {savingSettings ? 'Saving...' : 'Save Daily Auto-Push'}
-                                                </button>
+                                                <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto sm:ml-auto">
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleRunDailyAutoPushNow}
+                                                        disabled={runningDailyPush}
+                                                        className="px-6 py-4 bg-green-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:bg-green-700 transition-all disabled:opacity-50 active:scale-95"
+                                                    >
+                                                        {runningDailyPush ? 'Running...' : 'Run Auto-Push Now ⚡'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => updateSetting('daily_push_config', settings.daily_push_config)}
+                                                        disabled={savingSettings}
+                                                        className="px-10 py-4 bg-blue-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/30 transition-all disabled:opacity-50 active:scale-95"
+                                                    >
+                                                        {savingSettings ? 'Saving...' : 'Save Daily Auto-Push'}
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -3364,6 +4017,8 @@ export default function AdminDashboard() {
                         {[
                             { id: 'payments', icon: '💳', label: 'Cash', count: payments.length },
                             { id: 'users', icon: '👥', label: 'Users', count: users.length },
+                            { id: 'paid-users', icon: '💰', label: 'Paid', count: paidUsers.length },
+                            { id: 'app-push', icon: '📲', label: 'App/Push', count: appOrPushUsers.length },
                             { id: 'generations', icon: '📝', label: 'Logs', count: generations.length },
                             { id: 'gallery', icon: '🖼️', label: 'Gallery' },
                             { id: 'analytics', icon: '📈', label: 'Stats' },

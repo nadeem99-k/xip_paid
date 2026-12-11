@@ -16,6 +16,7 @@ export default function PwaManager() {
   const { user } = useUser();
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(true);
+  const [hasCheckedInstall, setHasCheckedInstall] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [showManualGuide, setShowManualGuide] = useState(false);
   const [pushReady, setPushReady] = useState(false);
@@ -56,6 +57,7 @@ export default function PwaManager() {
     }
 
     setIsInstalled(standalone || markedInstalled);
+    setHasCheckedInstall(true);
 
     if (!standalone && typeof navigator.getInstalledRelatedApps === 'function') {
       navigator
@@ -165,13 +167,73 @@ export default function PwaManager() {
     };
   }, []);
 
-  // Automatically sync active push subscription when user is signed in & already granted permission
-  useEffect(() => {
-    if (!user?.id || !pushReady) return;
-    if (Notification.permission === 'granted') {
-      subscribeToPushNotifications({ promptIfDefault: false }).catch(() => {});
+  const syncPwaStatusToServer = useCallback(async ({ installed, permissionState, standaloneMode } = {}) => {
+    if (!user?.id) return;
+    const perm = permissionState || (isPushSupported() ? Notification.permission : 'unsupported');
+    const isApp = Boolean(installed);
+    const isStandalone = Boolean(standaloneMode);
+
+    if (!isApp && perm !== 'granted' && perm !== 'denied') {
+      return;
     }
-  }, [user?.id, pushReady]);
+
+    const signature = `${user.id}:${isApp ? 1 : 0}:${isStandalone ? 1 : 0}:${perm}`;
+    try {
+      if (sessionStorage.getItem('xip_pwa_status_sig') === signature) {
+        return;
+      }
+    } catch {
+      // ignore
+    }
+
+    try {
+      const res = await fetch('/api/user/pwa-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pwa_installed: isApp,
+          standalone: isStandalone,
+          notification_permission: perm,
+        }),
+      });
+      if (res.ok) {
+        try {
+          sessionStorage.setItem('xip_pwa_status_sig', signature);
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [user?.id]);
+
+  // Automatically sync active push subscription & PWA install status when user is signed in
+  useEffect(() => {
+    if (!user?.id || !hasCheckedInstall) return;
+    const standaloneNow =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    const currentPerm = pushReady ? Notification.permission : 'unsupported';
+
+    if (pushReady && currentPerm === 'granted') {
+      subscribeToPushNotifications({ promptIfDefault: false })
+        .then(() => {
+          syncPwaStatusToServer({
+            installed: isInstalled || standaloneNow,
+            permissionState: 'granted',
+            standaloneMode: standaloneNow,
+          });
+        })
+        .catch(() => {});
+    } else if (isInstalled || standaloneNow || currentPerm === 'denied') {
+      syncPwaStatusToServer({
+        installed: isInstalled || standaloneNow,
+        permissionState: currentPerm,
+        standaloneMode: standaloneNow,
+      });
+    }
+  }, [user?.id, pushReady, isInstalled, hasCheckedInstall, syncPwaStatusToServer]);
 
   const handleInstallClick = useCallback(async () => {
     const promptEvent =
@@ -212,16 +274,26 @@ export default function PwaManager() {
       }
       if (result.ok) {
         setStatusNote('Payment alerts enabled!');
+        syncPwaStatusToServer({
+          installed: isInstalled,
+          permissionState: 'granted',
+          standaloneMode: window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true,
+        });
         setTimeout(() => {
           setStatusNote('');
         }, 3000);
       } else if (result.reason === 'denied') {
+        syncPwaStatusToServer({
+          installed: isInstalled,
+          permissionState: 'denied',
+          standaloneMode: window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true,
+        });
         setStatusNote('Notifications blocked in browser settings.');
       }
     } finally {
       setIsWorking(false);
     }
-  }, []);
+  }, [isInstalled, syncPwaStatusToServer]);
 
   const handleDismiss = () => {
     setIsDismissed(true);

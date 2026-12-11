@@ -1,8 +1,9 @@
 import { supabase as adminDb } from '@/lib/supabase';
-import { sendPushToAll } from '@/lib/push';
+import { sendPushToAudience } from '@/lib/push';
 
 export const DEFAULT_DAILY_PUSH_CONFIG = {
   enabled: true,
+  audience: 'all', // 'all' | 'paid' | 'app_installed'
   title: '✨ XIP AI Daily Reminder',
   body: 'Aaj ka 1 Free Coin claim karna na bhulein! Studio open karein aur AI photos banayein.',
   url: '/dashboard',
@@ -86,7 +87,8 @@ export async function runDailyPushIfDue({ force = false, bypassTimeCheck = false
         { onConflict: 'key' }
       );
 
-      const result = await sendPushToAll({
+      const targetAudience = config.audience || 'all';
+      const result = await sendPushToAudience(targetAudience, {
         title: config.title || DEFAULT_DAILY_PUSH_CONFIG.title,
         body: config.body || DEFAULT_DAILY_PUSH_CONFIG.body,
         url: config.url || '/dashboard',
@@ -98,6 +100,7 @@ export async function runDailyPushIfDue({ force = false, bypassTimeCheck = false
           key: 'daily_push_last_sent',
           value: {
             date: dateStr,
+            audience: targetAudience,
             status: 'sent',
             sent: result.sent || 0,
             total: result.total || 0,

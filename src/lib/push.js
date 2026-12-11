@@ -120,23 +120,108 @@ export async function sendPushToAll(payload) {
   }
 }
 
-export async function getPushSubscriptionStats() {
-  try {
+async function getAudienceUserIds(audience) {
+  if (audience === 'paid') {
     const { data, error } = await adminDb
-      .from('push_subscriptions')
-      .select('user_id');
+      .from('payments')
+      .select('user_id')
+      .eq('status', 'approved');
+    if (error || !data) return [];
+    return [...new Set(data.map((r) => r.user_id).filter(Boolean))];
+  }
 
-    if (error) {
-      return { totalDevices: 0, uniqueUsers: 0, tableMissing: error.code === 'PGRST205' };
+  if (audience === 'app_installed') {
+    const { data } = await adminDb
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'pwa_user_registry')
+      .maybeSingle();
+    const registry = data?.value && typeof data.value === 'object' ? data.value : {};
+    return Object.entries(registry)
+      .filter(([, entry]) => Boolean(entry?.pwa_installed || entry?.standalone))
+      .map(([uid]) => uid);
+  }
+
+  return null;
+}
+
+export async function sendPushToAudience(audience, payload) {
+  if (!audience || audience === 'all') {
+    return sendPushToAll(payload);
+  }
+  if (!ensureVapidConfigured()) return { total: 0, sent: 0, failed: 0, skipped: true };
+
+  try {
+    const targetUserIds = await getAudienceUserIds(audience);
+    if (!targetUserIds || targetUserIds.length === 0) {
+      return { total: 0, sent: 0, failed: 0, cleaned: 0, emptyAudience: true };
     }
 
-    const uniqueUsers = new Set((data || []).map((row) => row.user_id)).size;
+    const { data: subscriptions, error } = await adminDb
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth')
+      .in('user_id', targetUserIds);
+
+    if (error) {
+      console.warn('[Push] Could not load push_subscriptions for audience:', error.message);
+      return { total: 0, sent: 0, failed: 0, skipped: true, error: error.message };
+    }
+
+    return await dispatchPushBatch(subscriptions, payload);
+  } catch (err) {
+    console.error('[Push] Unexpected sendPushToAudience error:', err);
+    return { total: 0, sent: 0, failed: 0, error: err.message };
+  }
+}
+
+export async function getPushSubscriptionStats() {
+  try {
+    const [subsRes, paidRes, regRes] = await Promise.all([
+      adminDb.from('push_subscriptions').select('user_id'),
+      adminDb.from('payments').select('user_id').eq('status', 'approved'),
+      adminDb.from('system_settings').select('value').eq('key', 'pwa_user_registry').maybeSingle(),
+    ]);
+
+    if (subsRes.error) {
+      return {
+        totalDevices: 0,
+        uniqueUsers: 0,
+        paidPushUsers: 0,
+        appInstalledPushUsers: 0,
+        appInstalledUsers: 0,
+        tableMissing: subsRes.error.code === 'PGRST205',
+      };
+    }
+
+    const subs = subsRes.data || [];
+    const subscribedUserIds = new Set(subs.map((row) => row.user_id).filter(Boolean));
+    const paidUserIds = new Set((paidRes.data || []).map((row) => row.user_id).filter(Boolean));
+    const registry = regRes?.data?.value && typeof regRes.data.value === 'object' ? regRes.data.value : {};
+    const appInstalledUserIds = new Set(
+      Object.entries(registry)
+        .filter(([, entry]) => Boolean(entry?.pwa_installed || entry?.standalone))
+        .map(([uid]) => uid)
+    );
+
+    const paidPushUsers = [...subscribedUserIds].filter((id) => paidUserIds.has(id)).length;
+    const appInstalledPushUsers = [...subscribedUserIds].filter((id) => appInstalledUserIds.has(id)).length;
+
     return {
-      totalDevices: (data || []).length,
-      uniqueUsers,
+      totalDevices: subs.length,
+      uniqueUsers: subscribedUserIds.size,
+      paidPushUsers,
+      appInstalledPushUsers,
+      appInstalledUsers: appInstalledUserIds.size,
       tableMissing: false,
     };
   } catch {
-    return { totalDevices: 0, uniqueUsers: 0, tableMissing: false };
+    return {
+      totalDevices: 0,
+      uniqueUsers: 0,
+      paidPushUsers: 0,
+      appInstalledPushUsers: 0,
+      appInstalledUsers: 0,
+      tableMissing: false,
+    };
   }
 }

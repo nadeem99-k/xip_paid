@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabase as adminDb } from '@/lib/supabase';
 import { getAuthenticatedUser } from '@/lib/auth-helpers';
-import { getPushSubscriptionStats, sendPushToAll, sendPushToUser } from '@/lib/push';
+import { getPushSubscriptionStats, sendPushToAudience, sendPushToUser } from '@/lib/push';
+import { runDailyPushIfDue } from '@/lib/daily-push';
 
 export async function GET() {
   try {
@@ -25,7 +26,27 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    const { title, body, url, userId, userEmail } = await req.json();
+    const bodyJson = await req.json();
+    const { title, body, url, userId, userEmail, targetMode, runDailyNow } = bodyJson;
+
+    // Trigger configured daily auto-notification immediately
+    if (runDailyNow) {
+      const result = await runDailyPushIfDue({ force: true, bypassTimeCheck: true });
+      if (result.skipped) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: result.error || result.reason || 'Push notifications are not configured.',
+          },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({
+        success: true,
+        message: `Auto-notification sent to ${result.sent || 0} device(s) out of ${result.total || 0}.`,
+        ...result,
+      });
+    }
 
     if (!title?.trim() || !body?.trim()) {
       return NextResponse.json(
@@ -92,12 +113,13 @@ export async function POST(req) {
       });
     }
 
-    // Broadcast to all subscribed users
-    const result = await sendPushToAll({
+    // Audience broadcast: 'all' | 'paid' | 'app_installed'
+    const audience = ['paid', 'app_installed'].includes(targetMode) ? targetMode : 'all';
+    const result = await sendPushToAudience(audience, {
       title: title.trim(),
       body: body.trim(),
       url: safeUrl,
-      tag: `admin-broadcast-${Date.now()}`,
+      tag: `admin-broadcast-${audience}-${Date.now()}`,
     });
 
     if (result.skipped) {
@@ -110,9 +132,26 @@ export async function POST(req) {
       );
     }
 
+    const audienceLabel =
+      audience === 'paid'
+        ? 'paid users'
+        : audience === 'app_installed'
+          ? 'app-installed users'
+          : 'subscribed users';
+
+    if (result.emptyAudience || result.total === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `No ${audienceLabel} with active push notifications found yet.`,
+        },
+        { status: 400 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
-      message: `Sent to ${result.sent} device(s) out of ${result.total}.`,
+      message: `Sent to ${result.sent} device(s) out of ${result.total} (${audienceLabel}).`,
       ...result,
     });
   } catch (error) {
