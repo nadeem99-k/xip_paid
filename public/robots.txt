@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /api/
+Disallow: /auth/
+Sitemap: https://xippaid.cv/sitemap.xml

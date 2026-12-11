@@ -215,10 +215,14 @@ export default function Home() {
               <span>{activeSlide.tag}</span>
             </div>
 
-            <h1 className="text-5xl sm:text-7xl md:text-8xl font-black tracking-tighter text-blue-950 mb-5 leading-[0.95] drop-shadow-sm">
+            <h1 className="text-xs sm:text-sm font-black tracking-[0.2em] uppercase text-blue-700 mb-3">
+              XIP AI - Premium AI Image Studio
+            </h1>
+
+            <p className="text-5xl sm:text-7xl md:text-8xl font-black tracking-tighter text-blue-950 mb-5 leading-[0.95] drop-shadow-sm">
               {activeSlide.titleTop} <br />
               <span className="text-gradient italic font-semibold">{activeSlide.titleAccent}</span>
-            </h1>
+            </p>
 
             <p className="text-base sm:text-lg md:text-xl text-blue-950/75 font-medium tracking-tight max-w-xl mb-6 leading-relaxed">
               {activeSlide.subtitle}

@@ -19,20 +19,21 @@ export default function RootLayout({ children }) {
       <head>
         <title>XIP AI | Premium AI Image Studio & Professional Render</title>
         <meta name="description" content="Generate high-quality AI images, professional renders, and creative visual transformations. Join 800+ users worldwide." />
+        {pathname === '/' && <link rel="canonical" href="https://xippaid.cv/" />}
         
         {/* Open Graph / Facebook */}
         <meta property="og:type" content="website" />
-        <meta property="og:url" content="https://xip-paid.vercel.app/" />
+        <meta property="og:url" content="https://xippaid.cv/" />
         <meta property="og:title" content="XIP AI | Create Breathtaking Photos" />
         <meta property="og:description" content="Turn your ideas into reality with our premium Flux-powered AI. Get started with 1 free image daily!" />
-        <meta property="og:image" content="https://xip-paid.vercel.app/images/showcase.png" />
+        <meta property="og:image" content="https://xippaid.cv/images/showcase.png" />
 
         {/* Twitter */}
         <meta property="twitter:card" content="summary_large_image" />
-        <meta property="twitter:url" content="https://xip-paid.vercel.app/" />
+        <meta property="twitter:url" content="https://xippaid.cv/" />
         <meta property="twitter:title" content="XIP AI | Premium AI Studio" />
         <meta property="twitter:description" content="Professional AI image generation. High detail, low latency." />
-        <meta property="twitter:image" content="https://xip-paid.vercel.app/images/showcase.png" />
+        <meta property="twitter:image" content="https://xippaid.cv/images/showcase.png" />
 
         <link rel="icon" href="/logo.png" />
         <link rel="manifest" href="/manifest.json" />
