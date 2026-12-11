@@ -384,7 +384,7 @@ export default function Home() {
                             {mode.badge}
                           </span>
                         </div>
-                        <p className={`text-xs font-medium line-clamp-1 mt-0.5 ${isSelected ? "text-blue-100" : "text-blue-900/55"}`}>
+                        <p className={`text-xs font-medium mt-1 leading-relaxed ${isSelected ? "text-blue-100" : "text-blue-900/60"}`}>
                           {mode.desc}
                         </p>
                       </div>

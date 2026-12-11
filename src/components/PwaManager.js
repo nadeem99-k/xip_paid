@@ -241,8 +241,8 @@ export default function PwaManager() {
   }
 
   return (
-    <div className="fixed bottom-5 left-4 right-24 sm:right-auto sm:left-6 sm:bottom-6 sm:w-80 z-[95]">
-      <div className="bg-white/95 backdrop-blur-xl border border-blue-100 rounded-2xl p-3.5 shadow-[0_18px_45px_rgba(15,23,42,0.12)] text-blue-950 space-y-2.5">
+    <div className="fixed bottom-3 left-3 right-16 sm:right-auto sm:left-6 sm:bottom-6 sm:w-80 z-[95]">
+      <div className="bg-white/95 backdrop-blur-xl border border-blue-100 rounded-2xl p-3 sm:p-3.5 shadow-[0_18px_45px_rgba(15,23,42,0.12)] text-blue-950 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
@@ -277,13 +277,13 @@ export default function PwaManager() {
           <div className="text-[10px] font-semibold text-blue-900 bg-blue-50 border border-blue-100 rounded-xl p-2.5 leading-relaxed space-y-1">
             {isIos ? (
               <p>
-                iPhone: Safari mein neeche <strong>Share</strong> icon dabayein aur{' '}
-                <strong>Add to Home Screen</strong> select karein.
+                iPhone: Tap the <strong>Share</strong> icon at the bottom of Safari and select{' '}
+                <strong>Add to Home Screen</strong>.
               </p>
             ) : (
               <p>
-                Android Chrome: Upar right side <strong>⋮ Menu</strong> kholein aur{' '}
-                <strong>Install app</strong> ya <strong>Add to Home screen</strong> par tap karein.
+                Android Chrome: Open the <strong>⋮ Menu</strong> in the top-right corner and tap{' '}
+                <strong>Install app</strong> or <strong>Add to Home screen</strong>.
               </p>
             )}
           </div>

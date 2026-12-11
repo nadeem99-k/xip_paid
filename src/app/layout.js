@@ -13,11 +13,24 @@ import Head from 'next/head';
 export default function RootLayout({ children }) {
   const pathname = usePathname();
   const isDashboard = pathname?.startsWith('/dashboard');
+  const pageTitles = {
+    '/': 'XIP AI | Premium AI Image Studio & Professional Render',
+    '/pricing': 'Pricing & Coin Packs | XIP AI',
+    '/support': 'Support Hub | XIP AI',
+    '/privacy': 'Privacy Policy | XIP AI',
+    '/terms': 'Terms of Service | XIP AI',
+    '/login': 'Sign In | XIP AI',
+    '/signup': 'Create Account | XIP AI',
+    '/dashboard': 'AI Studio Dashboard | XIP AI',
+    '/profile': 'My Profile | XIP AI',
+    '/admin': 'Admin | XIP AI',
+  };
+  const pageTitle = pageTitles[pathname] || 'XIP AI | Premium AI Image Studio & Professional Render';
 
   return (
     <html lang="en" className="dark scroll-smooth" suppressHydrationWarning>
       <head>
-        <title>XIP AI | Premium AI Image Studio & Professional Render</title>
+        <title>{pageTitle}</title>
         <meta name="description" content="Generate high-quality AI images, professional renders, and creative visual transformations. Join 800+ users worldwide." />
         {pathname === '/' && <link rel="canonical" href="https://xippaid.cv/" />}
         
@@ -69,7 +82,7 @@ export default function RootLayout({ children }) {
           }}
         />
       </head>
-      <body className="antialiased selection:bg-white/10 selection:text-white pb-10" suppressHydrationWarning>
+      <body className="antialiased selection:bg-white/10 selection:text-white pb-24 md:pb-12" suppressHydrationWarning>
         <Providers>
           <BroadcastBanner />
           <Navbar />

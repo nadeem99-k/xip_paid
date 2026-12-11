@@ -2,7 +2,23 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 import { fetchWithRetry } from './fetchWithRetry'
 
+const ALLOWED_ORIGIN = 'https://xippaid.cv'
+
+function applyApiCorsHeaders(response) {
+    response.headers.set('Access-Control-Allow-Origin', ALLOWED_ORIGIN)
+    response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS')
+    response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    response.headers.set('Vary', 'Origin')
+    return response
+}
+
 export async function updateSession(request) {
+    const pathname = request.nextUrl.pathname
+
+    if (pathname.startsWith('/api/') && request.method === 'OPTIONS') {
+        return applyApiCorsHeaders(new NextResponse(null, { status: 204 }))
+    }
+
     let supabaseResponse = NextResponse.next({
         request,
     })
@@ -19,7 +35,7 @@ export async function updateSession(request) {
                     return request.cookies.getAll()
                 },
                 setAll(cookiesToSet) {
-                    cookiesToSet.forEach(({ name, value, options }) =>
+                    cookiesToSet.forEach(({ name, value }) =>
                         request.cookies.set(name, value)
                     )
                     supabaseResponse = NextResponse.next({
@@ -37,31 +53,38 @@ export async function updateSession(request) {
         data: { user },
     } = await supabase.auth.getUser()
 
-    const pathname = request.nextUrl.pathname;
-    const isPublicWebhookOrCron =
+    const isPublicApi =
         pathname.startsWith('/api/telegram/webhook') ||
-        pathname.startsWith('/api/cron/');
+        pathname.startsWith('/api/cron/') ||
+        pathname === '/api/promo/validate' ||
+        pathname === '/api/settings' ||
+        pathname === '/api/support' ||
+        pathname.startsWith('/api/public/')
 
     // Protect routes that require authentication
     if (
         !user &&
-        !isPublicWebhookOrCron &&
+        !isPublicApi &&
         (pathname.startsWith('/dashboard') ||
             pathname.startsWith('/admin') ||
             pathname.startsWith('/api/'))
     ) {
-        // Handle API routes differently to avoid returning HTML to fetch calls
-        if (request.nextUrl.pathname.startsWith('/api/')) {
-            return NextResponse.json(
-                { error: 'Authentication required' },
-                { status: 401 }
-            );
+        if (pathname.startsWith('/api/')) {
+            return applyApiCorsHeaders(
+                NextResponse.json(
+                    { error: 'Authentication required' },
+                    { status: 401 }
+                )
+            )
         }
 
-        // For non-API routes, return a simple redirect or custom response
         const url = request.nextUrl.clone()
         url.pathname = '/login'
         return NextResponse.redirect(url)
+    }
+
+    if (pathname.startsWith('/api/')) {
+        applyApiCorsHeaders(supabaseResponse)
     }
 
     return supabaseResponse

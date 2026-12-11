@@ -12,11 +12,23 @@ const notifications = [
     { text: "Daily Free Bonus: Claim your 1 Free Coin today! 🎁", type: "promo" },
 ];
 
+const DISMISS_SESSION_KEY = 'xip_live_activity_dismissed';
+
 export default function FomoNotification() {
     const [currentIndex, setCurrentIndex] = useState(-1);
     const [isVisible, setIsVisible] = useState(false);
+    const [isDismissed, setIsDismissed] = useState(false);
 
     useEffect(() => {
+        try {
+            if (sessionStorage.getItem(DISMISS_SESSION_KEY) === '1') {
+                setIsDismissed(true);
+                return;
+            }
+        } catch {
+            // ignore
+        }
+
         let nextTimer;
         let hideTimer;
         let cancelled = false;
@@ -44,17 +56,27 @@ export default function FomoNotification() {
         };
     }, []);
 
-    if (currentIndex === -1) return null;
+    const handleDismiss = () => {
+        setIsVisible(false);
+        setIsDismissed(true);
+        try {
+            sessionStorage.setItem(DISMISS_SESSION_KEY, '1');
+        } catch {
+            // ignore
+        }
+    };
+
+    if (isDismissed || currentIndex === -1 || !isVisible) return null;
 
     return (
-        <div className={`fixed bottom-6 left-6 z-[90] transition-all duration-500 ease-out transform ${isVisible ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0 pointer-events-none'}`}>
-            <div className="bg-white/95 backdrop-blur-xl border border-blue-100 p-3.5 pr-4 rounded-2xl shadow-[0_16px_40px_rgba(15,23,42,0.08)] flex items-center gap-3.5 max-w-xs sm:max-w-sm">
-                <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-base shadow-md shadow-blue-600/20 shrink-0">
+        <div className="fixed top-[76px] left-3 right-3 sm:top-auto sm:bottom-6 sm:left-6 sm:right-auto z-[96] pointer-events-none flex justify-center sm:justify-start">
+            <div className="pointer-events-auto bg-white/95 backdrop-blur-xl border border-blue-100 p-3 pr-2.5 rounded-2xl shadow-[0_16px_40px_rgba(15,23,42,0.12)] flex items-center gap-3 w-full max-w-[340px] sm:max-w-sm">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-sm sm:text-base shadow-md shadow-blue-600/20 shrink-0">
                     {notifications[currentIndex].type === 'payment' ? '💰' :
                      notifications[currentIndex].type === 'referral' ? '🤝' :
                      notifications[currentIndex].type === 'signup' ? '🔥' : '✨'}
                 </div>
-                <div className="space-y-0.5 min-w-0">
+                <div className="space-y-0.5 min-w-0 flex-1">
                     <p className="text-[9px] font-black uppercase tracking-[0.2em] text-blue-600">Live Activity</p>
                     <p className="text-[11px] font-bold text-blue-950 tracking-tight leading-snug">
                         {notifications[currentIndex].text}
@@ -63,10 +85,10 @@ export default function FomoNotification() {
                 <button
                     type="button"
                     aria-label="Dismiss notification"
-                    onClick={() => setIsVisible(false)}
-                    className="text-blue-950/30 hover:text-blue-950 p-1 shrink-0 transition-colors"
+                    onClick={handleDismiss}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center text-blue-950/50 hover:text-blue-950 hover:bg-blue-50 shrink-0 transition-colors cursor-pointer"
                 >
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                 </button>

@@ -12,7 +12,7 @@ function ensureVapidConfigured() {
 
   const publicKey = getVapidPublicKey();
   const privateKey = process.env.VAPID_PRIVATE_KEY || '';
-  const subject = process.env.VAPID_SUBJECT || 'mailto:support@xipai.app';
+  const subject = process.env.VAPID_SUBJECT || 'mailto:support@xippro.ai';
 
   if (!publicKey || !privateKey) {
     console.warn('[Push] VAPID keys not configured; skipping web push.');

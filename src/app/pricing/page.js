@@ -27,7 +27,6 @@ export default function PricingPage() {
     const [promoData, setPromoData] = useState(null); // { code, discount_percent }
     const [promoError, setPromoError] = useState('');
 
-    const [timeLeft, setTimeLeft] = useState({ h: 2, m: 45, s: 12 });
     const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
     const [paymentInfo, setPaymentInfo] = useState(DEFAULT_PAYMENT_METHODS);
     const [paymentMethod, setPaymentMethod] = useState('easypaisa');
@@ -54,18 +53,6 @@ export default function PricingPage() {
             .catch(err => console.error('Settings fetch error:', err));
     }, []);
 
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setTimeLeft(prev => {
-                if (prev.s > 0) return { ...prev, s: prev.s - 1 };
-                if (prev.m > 0) return { ...prev, m: prev.m - 1, s: 59 };
-                if (prev.h > 0) return { h: prev.h - 1, m: 59, s: 59 };
-                return prev;
-            });
-        }, 1000);
-        return () => clearInterval(timer);
-    }, []);
-
     const handleCopy = (text, field) => {
         navigator.clipboard.writeText(text);
         setCopiedField(field);
@@ -79,14 +66,19 @@ export default function PricingPage() {
     };
 
     const handleApplyPromo = async () => {
-        if (!promoInput.trim()) return;
+        const trimmed = promoInput.trim();
+        if (!trimmed) {
+            setPromoError('Please enter a promo code');
+            setPromoStatus('invalid');
+            return;
+        }
         setPromoStatus('checking');
         setPromoError('');
         setPromoData(null);
         try {
-            const res = await fetch(`/api/promo/validate?code=${encodeURIComponent(promoInput.trim())}`);
-            const data = await res.json();
-            if (data.valid) {
+            const res = await fetch(`/api/promo/validate?code=${encodeURIComponent(trimmed)}`);
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.valid) {
                 setPromoData({ code: data.code, discount_percent: data.discount_percent });
                 setPromoStatus('valid');
             } else {
@@ -158,31 +150,19 @@ export default function PricingPage() {
     const finalPrice = selectedPack ? getDiscountedPrice(selectedPack.price) : 0;
 
     return (
-        <div className="pt-32 pb-20 px-6 min-h-screen bg-white text-blue-950">
-            <div className="max-w-6xl mx-auto space-y-20 animate-slide-up">
+        <div className="pt-28 sm:pt-32 pb-24 px-4 sm:px-6 min-h-screen bg-white text-blue-950">
+            <div className="max-w-6xl mx-auto space-y-12 sm:space-y-20 animate-slide-up">
                 {/* Sale Banner */}
-                <div className="relative overflow-hidden bg-blue-600 rounded-[2.5rem] p-8 md:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-8 shadow-2xl shadow-blue-600/20">
-                    <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-20 -mt-20"></div>
+                <div className="relative overflow-hidden bg-blue-600 rounded-[2rem] sm:rounded-[2.5rem] p-6 sm:p-8 md:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl shadow-blue-600/20">
+                    <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none"></div>
                     <div className="space-y-2 text-center md:text-left relative z-10">
-                        <div className="inline-block px-3 py-1 bg-white/20 rounded-lg text-[10px] font-black uppercase tracking-widest mb-2">Flash Sale Active</div>
-                        <h2 className="text-3xl md:text-4xl font-black tracking-tighter">UP TO 50% DISCOUNT! 🎁</h2>
-                        <p className="text-blue-100 text-[10px] font-bold uppercase tracking-widest opacity-80 decoration-blue-300">Unlock Premium Models &amp; Unlimited Speed Now</p>
+                        <div className="inline-block px-3 py-1 bg-white/20 rounded-lg text-[10px] font-black uppercase tracking-widest mb-1">Special Offer</div>
+                        <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tighter">UP TO 50% DISCOUNT! 🎁</h2>
+                        <p className="text-blue-100 text-[10px] font-bold uppercase tracking-widest opacity-90">Unlock Premium Models &amp; Unlimited Speed Now</p>
                     </div>
-                    <div className="flex items-center gap-4 relative z-10">
-                        <div className="flex flex-col items-center">
-                            <div className="w-12 h-12 md:w-16 md:h-16 bg-white/[0.15] backdrop-blur-md rounded-2xl flex items-center justify-center text-xl md:text-2xl font-black">{timeLeft.h.toString().padStart(2, '0')}</div>
-                            <span className="text-[8px] font-black mt-2 uppercase tracking-widest opacity-60">Hours</span>
-                        </div>
-                        <span className="text-2xl font-black mb-6">:</span>
-                        <div className="flex flex-col items-center">
-                            <div className="w-12 h-12 md:w-16 md:h-16 bg-white/[0.15] backdrop-blur-md rounded-2xl flex items-center justify-center text-xl md:text-2xl font-black">{timeLeft.m.toString().padStart(2, '0')}</div>
-                            <span className="text-[8px] font-black mt-2 uppercase tracking-widest opacity-60">Mins</span>
-                        </div>
-                        <span className="text-2xl font-black mb-6">:</span>
-                        <div className="flex flex-col items-center">
-                            <div className="w-12 h-12 md:w-16 md:h-16 bg-white/[0.15] backdrop-blur-md rounded-2xl flex items-center justify-center text-xl md:text-2xl font-black">{timeLeft.s.toString().padStart(2, '0')}</div>
-                            <span className="text-[8px] font-black mt-2 uppercase tracking-widest opacity-60">Secs</span>
-                        </div>
+                    <div className="relative z-10 px-5 py-3 bg-white/15 backdrop-blur-md rounded-2xl text-center">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-blue-100">Instant Activation</p>
+                        <p className="text-sm sm:text-base font-black tracking-tight">EasyPaisa &amp; JazzCash</p>
                     </div>
                 </div>
 
@@ -197,7 +177,7 @@ export default function PricingPage() {
                 {paymentMessage.text && (
                     <div className={`max-w-2xl mx-auto p-6 rounded-[2rem] border animate-fade-in-down mb-8 ${paymentMessage.type === 'success' ? 'bg-green-50 border-green-100 text-green-700' : 'bg-red-50 border-red-100 text-red-700'}`}>
                         <div className="flex items-center gap-4">
-                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xl ${paymentMessage.type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
+                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xl shrink-0 ${paymentMessage.type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
                                 {paymentMessage.type === 'success' ? '✅' : '❌'}
                             </div>
                             <div>
@@ -228,21 +208,22 @@ export default function PricingPage() {
                 {!selectedPackage ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8 max-w-6xl mx-auto">
                         {coinPacks.map((pack) => (
-                            <div
+                            <button
                                 key={pack.id}
+                                type="button"
                                 onClick={() => setSelectedPackage(pack.id)}
-                                className={`group relative p-6 md:p-8 rounded-[2.5rem] md:rounded-[3rem] transition-all cursor-pointer shadow-xl hover:-translate-y-2 border ${pack.id === '9_coins' ? 'bg-blue-600 border-blue-400 text-white' : pack.id === '25_coins' ? 'bg-purple-600 border-purple-400 text-white' : 'bg-white border-blue-50 hover:border-blue-200 text-blue-950'}`}
+                                className={`group relative w-full text-left p-6 md:p-8 rounded-[2.5rem] md:rounded-[3rem] transition-all cursor-pointer shadow-xl hover:-translate-y-2 border focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 overflow-hidden ${pack.id === '9_coins' ? 'bg-blue-600 border-blue-400 text-white' : pack.id === '25_coins' ? 'bg-purple-600 border-purple-400 text-white' : 'bg-white border-blue-50 hover:border-blue-200 text-blue-950'}`}
                             >
-                                {pack.id === '9_coins' && <div className="absolute top-0 right-0 p-6 md:p-8 text-white/5 text-6xl md:text-8xl font-black -rotate-12 translate-x-5 -translate-y-5 md:translate-x-10 md:-translate-y-10">PRO</div>}
-                                {pack.id === '25_coins' && <div className="absolute top-0 right-0 p-6 md:p-8 text-white/5 text-6xl md:text-8xl font-black -rotate-12 translate-x-5 -translate-y-5 md:translate-x-10 md:-translate-y-10">ELITE</div>}
+                                {pack.id === '9_coins' && <div className="absolute top-0 right-0 p-6 md:p-8 text-white/5 text-6xl md:text-8xl font-black -rotate-12 translate-x-5 -translate-y-5 md:translate-x-10 md:-translate-y-10 pointer-events-none">PRO</div>}
+                                {pack.id === '25_coins' && <div className="absolute top-0 right-0 p-6 md:p-8 text-white/5 text-6xl md:text-8xl font-black -rotate-12 translate-x-5 -translate-y-5 md:translate-x-10 md:-translate-y-10 pointer-events-none">ELITE</div>}
                                 <div className="space-y-6 md:space-y-8 relative z-10">
-                                    <div className="flex justify-between items-start">
-                                        <div className={`w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center text-2xl md:text-3xl ${pack.id === '9_coins' || pack.id === '25_coins' ? 'bg-white/10' : 'bg-blue-50'}`}>{pack.icon}</div>
-                                        <div className="text-right">
-                                            <p className={`text-[10px] font-black uppercase tracking-widest ${pack.id === '9_coins' || pack.id === '25_coins' ? 'text-white/40' : 'text-blue-900/30'}`}>{pack.name}</p>
+                                    <div className="flex justify-between items-start gap-2">
+                                        <div className={`w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center text-2xl md:text-3xl shrink-0 ${pack.id === '9_coins' || pack.id === '25_coins' ? 'bg-white/10' : 'bg-blue-50'}`}>{pack.icon}</div>
+                                        <div className="text-right min-w-0">
+                                            <p className={`text-[10px] font-black uppercase tracking-widest ${pack.id === '9_coins' || pack.id === '25_coins' ? 'text-white/60' : 'text-blue-900/40'}`}>{pack.name}</p>
                                             <div className="flex flex-col items-end">
                                                 {pack.originalPrice && (
-                                                    <span className={`text-[10px] line-through opacity-40 font-black italic`}>Rs {pack.originalPrice}</span>
+                                                    <span className="text-[10px] line-through opacity-60 font-black italic">Rs {pack.originalPrice}</span>
                                                 )}
                                                 <p className="text-2xl md:text-3xl font-black tracking-tighter">Rs {pack.price}</p>
                                                 {pack.originalPrice && (
@@ -252,14 +233,14 @@ export default function PricingPage() {
                                         </div>
                                     </div>
                                     <div>
-                                        <h3 className="text-xl md:text-2xl font-black tracking-tight">{pack.coins} Coins</h3>
-                                        <p className={`text-xs font-bold mt-2 ${pack.id === '9_coins' || pack.id === '25_coins' ? 'text-white/40' : 'text-blue-950/40'}`}>{pack.description}</p>
+                                        <div className="text-xl md:text-2xl font-black tracking-tight">{pack.coins} Coins</div>
+                                        <p className={`text-xs font-bold mt-2 ${pack.id === '9_coins' || pack.id === '25_coins' ? 'text-white/75' : 'text-blue-950/55'}`}>{pack.description}</p>
                                     </div>
                                     <ul className="space-y-3 md:space-y-4">
                                         {pack.features.map((feature) => (
-                                            <li key={feature} className={`flex items-center gap-3 text-[10px] md:text-[11px] font-black uppercase tracking-widest ${pack.id === '9_coins' || pack.id === '25_coins' ? 'text-white/60' : 'text-blue-950/60'}`}>
-                                                <span className={`w-4 h-4 md:w-5 md:h-5 shrink-0 rounded-full flex items-center justify-center text-[8px] ${pack.id === '9_coins' || pack.id === '25_coins' ? 'bg-white/10 text-white' : 'bg-blue-50 text-blue-600'}`}>✓</span>
-                                                {feature}
+                                            <li key={feature} className={`flex items-center gap-3 text-[10px] md:text-[11px] font-black uppercase tracking-widest ${pack.id === '9_coins' || pack.id === '25_coins' ? 'text-white/75' : 'text-blue-950/65'}`}>
+                                                <span className={`w-4 h-4 md:w-5 md:h-5 shrink-0 rounded-full flex items-center justify-center text-[8px] ${pack.id === '9_coins' || pack.id === '25_coins' ? 'bg-white/15 text-white' : 'bg-blue-50 text-blue-600'}`}>✓</span>
+                                                <span>{feature}</span>
                                             </li>
                                         ))}
                                     </ul>
@@ -267,18 +248,18 @@ export default function PricingPage() {
                                         Get Pack
                                     </div>
                                 </div>
-                            </div>
+                            </button>
                         ))}
                     </div>
                 ) : (
-                    <div className="max-w-2xl mx-auto bg-white border border-blue-50 p-12 rounded-[3.5rem] space-y-10 shadow-2xl shadow-blue-950/[0.03] animate-fade-in-up">
-                        <button onClick={() => { setSelectedPackage(null); handleRemovePromo(); }} className="inline-flex items-center gap-2 text-[10px] font-black text-blue-600 uppercase tracking-widest hover:opacity-70 transition-opacity">
+                    <div className="max-w-2xl mx-auto bg-white border border-blue-100 p-5 sm:p-8 md:p-12 rounded-[2rem] sm:rounded-[3.5rem] space-y-6 sm:space-y-10 shadow-2xl shadow-blue-950/[0.03] animate-fade-in-up overflow-hidden">
+                        <button type="button" onClick={() => { setSelectedPackage(null); handleRemovePromo(); }} className="inline-flex items-center gap-2 text-[10px] font-black text-blue-600 uppercase tracking-widest hover:opacity-70 transition-opacity">
                             <span>←</span> Choose Different Pack
                         </button>
 
-                        <div className="space-y-4 text-center">
-                            <h2 className="text-4xl font-black text-blue-950 tracking-tighter">Complete <span className="text-blue-600">Payment</span></h2>
-                            <p className="text-blue-950/40 text-[10px] font-black uppercase tracking-widest">
+                        <div className="space-y-3 text-center">
+                            <h2 className="text-3xl sm:text-4xl font-black text-blue-950 tracking-tighter">Complete <span className="text-blue-600">Payment</span></h2>
+                            <p className="text-blue-950/50 text-[10px] font-black uppercase tracking-widest leading-relaxed">
                                 Send payment via {paymentInfo.easypaisa && paymentInfo.jazzcash ? 'EasyPaisa or JazzCash' : paymentInfo.jazzcash ? 'JazzCash' : 'EasyPaisa'} to get your coins.
                             </p>
                         </div>
@@ -292,28 +273,28 @@ export default function PricingPage() {
                             onCopy={handleCopy}
                         >
                             {/* Price Section */}
-                            <div className="pt-6 border-t border-blue-100 space-y-3">
-                                <div className="flex justify-between items-center">
-                                    <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em]">Package</span>
-                                    <span className="text-sm font-black text-blue-950">{selectedPack?.coins} Coins — {selectedPack?.name}</span>
+                            <div className="pt-5 sm:pt-6 border-t border-blue-100 space-y-3">
+                                <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
+                                    <span className="text-[10px] font-black text-blue-950/40 uppercase tracking-[0.15em] shrink-0">Package</span>
+                                    <span className="text-sm font-black text-blue-950 text-right">{selectedPack?.coins} Coins — {selectedPack?.name}</span>
                                 </div>
                                 {promoData && (
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em]">Original Price</span>
-                                        <span className="text-lg font-black text-blue-950/40 line-through">Rs {selectedPack?.price}</span>
+                                    <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
+                                        <span className="text-[10px] font-black text-blue-950/40 uppercase tracking-[0.15em] shrink-0">Original Price</span>
+                                        <span className="text-base sm:text-lg font-black text-blue-950/40 line-through">Rs {selectedPack?.price}</span>
                                     </div>
                                 )}
                                 {promoData && (
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-[9px] font-black text-purple-600 uppercase tracking-[0.2em]">Promo Discount ({promoData.discount_percent}% OFF)</span>
+                                    <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
+                                        <span className="text-[10px] font-black text-purple-600 uppercase tracking-[0.15em] shrink-0">Promo Discount ({promoData.discount_percent}% OFF)</span>
                                         <span className="text-sm font-black text-purple-600">- Rs {selectedPack?.price - finalPrice}</span>
                                     </div>
                                 )}
-                                <div className="flex justify-between items-center">
-                                    <span className="text-[9px] font-black text-blue-950/30 uppercase tracking-[0.2em]">Total Price</span>
-                                    <div className="flex items-center gap-3">
-                                        {promoData && <span className="text-lg font-black text-blue-950/30 line-through">Rs {selectedPack?.price}</span>}
-                                        <span className={`text-3xl font-black tracking-tighter ${promoData ? 'text-purple-600' : 'text-blue-600'}`}>Rs {finalPrice}</span>
+                                <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
+                                    <span className="text-[10px] font-black text-blue-950/40 uppercase tracking-[0.15em] shrink-0">Total Price</span>
+                                    <div className="flex items-center gap-2 sm:gap-3">
+                                        {promoData && <span className="text-base sm:text-lg font-black text-blue-950/30 line-through">Rs {selectedPack?.price}</span>}
+                                        <span className={`text-2xl sm:text-3xl font-black tracking-tighter ${promoData ? 'text-purple-600' : 'text-blue-600'}`}>Rs {finalPrice}</span>
                                     </div>
                                 </div>
                             </div>
@@ -321,50 +302,52 @@ export default function PricingPage() {
 
                         {/* Promo Code Section */}
                         <div className="space-y-3">
-                            <label className="text-[10px] font-black text-blue-950/30 uppercase tracking-[0.3em] ml-2">🎟️ Have a Promo Code?</label>
+                            <label htmlFor="pricing-promo-input" className="text-[10px] font-black text-blue-950/40 uppercase tracking-[0.2em] ml-1">🎟️ Have a Promo Code?</label>
                             {promoStatus === 'valid' ? (
                                 <div className="flex flex-col sm:flex-row items-center justify-between bg-purple-50 border border-purple-100 rounded-2xl p-4 gap-4">
                                     <div className="flex items-center gap-3">
                                         <span className="text-xl">🎉</span>
                                         <div>
                                             <p className="text-sm font-black text-purple-700 uppercase tracking-widest">{promoData?.code}</p>
-                                            <p className="text-[10px] font-bold text-purple-500 uppercase tracking-widest">{promoData?.discount_percent}% discount applied!</p>
+                                            <p className="text-[10px] font-bold text-purple-600 uppercase tracking-widest">{promoData?.discount_percent}% discount applied!</p>
                                         </div>
                                     </div>
-                                    <button onClick={handleRemovePromo} className="w-full sm:w-auto px-3 py-1.5 bg-white border border-purple-100 text-purple-500 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-red-50 hover:text-red-500 hover:border-red-100 transition-all">Remove</button>
+                                    <button type="button" onClick={handleRemovePromo} className="w-full sm:w-auto px-3 py-1.5 bg-white border border-purple-100 text-purple-500 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-red-50 hover:text-red-500 hover:border-red-100 transition-all">Remove</button>
                                 </div>
                             ) : (
                                 <div className="flex flex-col sm:flex-row gap-3">
                                     <input
+                                        id="pricing-promo-input"
                                         type="text"
                                         value={promoInput}
                                         onChange={(e) => {
                                             setPromoInput(e.target.value.toUpperCase());
                                             if (promoStatus === 'invalid') { setPromoStatus(null); setPromoError(''); }
                                         }}
-                                        onKeyDown={(e) => e.key === 'Enter' && handleApplyPromo()}
+                                        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleApplyPromo())}
                                         placeholder="ENTER CODE..."
-                                        className={`w-full sm:flex-1 px-5 py-4 bg-gray-50 border-2 rounded-2xl text-sm font-mono font-bold text-blue-950 outline-none transition-all ${promoStatus === 'invalid' ? 'border-red-200 bg-red-50' : 'border-transparent focus:border-purple-200 focus:bg-white'}`}
+                                        className={`w-full sm:flex-1 px-4 sm:px-5 py-3.5 sm:py-4 bg-gray-50 border-2 rounded-2xl text-sm font-mono font-bold text-blue-950 outline-none transition-all ${promoStatus === 'invalid' ? 'border-red-300 bg-red-50' : 'border-transparent focus:border-purple-200 focus:bg-white'}`}
                                     />
                                     <button
+                                        type="button"
                                         onClick={handleApplyPromo}
                                         disabled={promoStatus === 'checking' || !promoInput.trim()}
-                                        className="w-full sm:w-auto px-6 py-4 bg-purple-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-purple-700 transition-all disabled:opacity-50 shadow-lg shadow-purple-600/20"
+                                        className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-purple-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-purple-700 transition-all disabled:opacity-50 shadow-lg shadow-purple-600/20"
                                     >
-                                        {promoStatus === 'checking' ? '⌛' : 'Apply'}
+                                        {promoStatus === 'checking' ? 'Checking...' : 'Apply'}
                                     </button>
                                 </div>
                             )}
                             {promoStatus === 'invalid' && promoError && (
-                                <p className="text-[10px] font-black text-red-500 uppercase tracking-widest ml-2">⚠️ {promoError}</p>
+                                <p role="alert" className="text-[11px] font-black text-red-600 tracking-wide ml-1">⚠️ {promoError}</p>
                             )}
                         </div>
 
                         {/* Upload Form */}
-                        <form onSubmit={handlePaymentUpload} className="space-y-8">
-                            <div className="space-y-4">
-                                <label className="text-[10px] font-black text-blue-950/30 uppercase tracking-[0.3em] ml-2">Upload Screenshot of Payment</label>
-                                <div className="relative h-20 bg-blue-50 border border-blue-100 rounded-2xl flex items-center px-6 group hover:border-blue-300 transition-colors">
+                        <form onSubmit={handlePaymentUpload} className="space-y-6 sm:space-y-8">
+                            <div className="space-y-3 sm:space-y-4">
+                                <label className="text-[10px] font-black text-blue-950/40 uppercase tracking-[0.2em] ml-1">Upload Screenshot of Payment</label>
+                                <div className="relative h-16 sm:h-20 bg-blue-50 border border-blue-100 rounded-2xl flex items-center px-4 sm:px-6 group hover:border-blue-300 transition-colors">
                                     <input
                                         type="file"
                                         onChange={(e) => setPaymentProof(e.target.files[0])}
@@ -372,9 +355,9 @@ export default function PricingPage() {
                                         className="absolute inset-0 opacity-0 cursor-pointer z-10"
                                         required
                                     />
-                                    <div className="flex items-center justify-between w-full">
-                                        <span className="text-xs font-black text-blue-950/60 uppercase tracking-widest">{paymentProof ? paymentProof.name : "Choose photo..."}</span>
-                                        <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-blue-600 shadow-sm transition-transform group-hover:-rotate-6">📎</div>
+                                    <div className="flex items-center justify-between gap-3 w-full min-w-0">
+                                        <span className="text-xs font-black text-blue-950/60 uppercase tracking-wider truncate min-w-0">{paymentProof ? paymentProof.name : "Choose photo..."}</span>
+                                        <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-blue-600 shadow-sm shrink-0 transition-transform group-hover:-rotate-6">📎</div>
                                     </div>
                                 </div>
                             </div>
@@ -383,14 +366,14 @@ export default function PricingPage() {
                                 <button
                                     disabled={isUploading}
                                     type="submit"
-                                    className={`w-full h-20 font-black rounded-3xl text-sm uppercase tracking-[0.4em] transition-all active:scale-[0.98] disabled:opacity-50 shadow-2xl ${promoData ? 'bg-purple-600 hover:bg-purple-700 text-white shadow-purple-600/20' : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-600/20'}`}
+                                    className={`w-full min-h-[64px] sm:h-20 px-4 py-3 font-black rounded-2xl sm:rounded-3xl text-xs sm:text-sm uppercase tracking-[0.15em] sm:tracking-[0.3em] transition-all active:scale-[0.98] disabled:opacity-50 shadow-2xl text-center leading-snug ${promoData ? 'bg-purple-600 hover:bg-purple-700 text-white shadow-purple-600/20' : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-600/20'}`}
                                 >
                                     {isUploading ? "Sending..." : `Submit Payment — Rs ${finalPrice}`}
                                 </button>
                             ) : (
                                 <Link
                                     href={`/login?callbackUrl=/pricing`}
-                                    className="w-full h-20 bg-blue-600 text-white font-black rounded-3xl text-sm uppercase tracking-[0.4em] hover:bg-blue-700 transition-all active:scale-[0.98] shadow-2xl shadow-blue-600/20 flex items-center justify-center"
+                                    className="w-full min-h-[64px] sm:h-20 px-4 py-3 bg-blue-600 text-white font-black rounded-2xl sm:rounded-3xl text-xs sm:text-sm uppercase tracking-[0.15em] sm:tracking-[0.3em] hover:bg-blue-700 transition-all active:scale-[0.98] shadow-2xl shadow-blue-600/20 flex items-center justify-center text-center leading-snug"
                                 >
                                     Sign In to Purchase
                                 </Link>
