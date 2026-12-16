@@ -6,7 +6,7 @@ const notifications = [
     { text: "New user from Lahore just signed up! ✨", type: "signup" },
     { text: "Admin just approved a new EasyPaisa payment! ✅", type: "admin" },
     { text: "User just earned 6 Free Coins via Referral! 🤝", type: "referral" },
-    { text: "Someone just generated a Bikini Mode photo! 👙", type: "generation" },
+    { text: "Someone just enhanced a portrait in HD Color & Clear! ✨", type: "generation" },
     { text: "New Master Pack unlock from Islamabad! 💎", type: "payment" },
     { text: "Studio is currently processing active renders... ⚡", type: "system" },
     { text: "Daily Free Bonus: Claim your 1 Free Coin today! 🎁", type: "promo" },
@@ -18,6 +18,15 @@ export default function FomoNotification() {
     const [currentIndex, setCurrentIndex] = useState(-1);
     const [isVisible, setIsVisible] = useState(false);
     const [isDismissed, setIsDismissed] = useState(false);
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+    useEffect(() => {
+        const handleMenuToggle = (e) => {
+            setIsMobileMenuOpen(Boolean(e?.detail?.open));
+        };
+        window.addEventListener('xip:mobile-menu-toggle', handleMenuToggle);
+        return () => window.removeEventListener('xip:mobile-menu-toggle', handleMenuToggle);
+    }, []);
 
     useEffect(() => {
         try {
@@ -66,10 +75,10 @@ export default function FomoNotification() {
         }
     };
 
-    if (isDismissed || currentIndex === -1 || !isVisible) return null;
+    if (isDismissed || currentIndex === -1 || !isVisible || isMobileMenuOpen) return null;
 
     return (
-        <div className="fixed top-[76px] left-3 right-3 sm:top-auto sm:bottom-6 sm:left-6 sm:right-auto z-[96] pointer-events-none flex justify-center sm:justify-start">
+        <div className="fixed top-[80px] left-3 right-3 sm:top-auto sm:bottom-6 sm:left-6 sm:right-auto z-[55] pointer-events-none flex justify-center sm:justify-start">
             <div className="pointer-events-auto bg-white/95 backdrop-blur-xl border border-blue-100 p-3 pr-2.5 rounded-2xl shadow-[0_16px_40px_rgba(15,23,42,0.12)] flex items-center gap-3 w-full max-w-[340px] sm:max-w-sm">
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-sm sm:text-base shadow-md shadow-blue-600/20 shrink-0">
                     {notifications[currentIndex].type === 'payment' ? '💰' :

@@ -307,44 +307,25 @@ export default function PwaManager() {
 
   const canInstall = !isInstalled;
   const canEnablePush = Boolean(user?.id) && pushReady && permission === 'default';
+  const isBannerVisible = !isDismissed && (canInstall || canEnablePush || Boolean(statusNote));
 
-  if (isDismissed || (!canInstall && !canEnablePush && !statusNote)) {
+  useEffect(() => {
+    const val = isBannerVisible ? '1' : '0';
+    document.documentElement.dataset.pwaBanner = val;
+    window.dispatchEvent(new CustomEvent('xip:pwa-banner-change', { detail: { visible: isBannerVisible } }));
+    return () => {
+      document.documentElement.dataset.pwaBanner = '0';
+      window.dispatchEvent(new CustomEvent('xip:pwa-banner-change', { detail: { visible: false } }));
+    };
+  }, [isBannerVisible]);
+
+  if (!isBannerVisible) {
     return null;
   }
 
   return (
-    <div className="fixed bottom-3 left-3 right-12 sm:right-auto sm:left-6 sm:bottom-6 sm:w-80 z-[95]">
-      <div className="bg-white/95 backdrop-blur-xl border border-blue-100 rounded-2xl p-3 sm:p-3.5 shadow-[0_18px_45px_rgba(15,23,42,0.12)] text-blue-950 space-y-2.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/icons/icon-192x192.png"
-              alt="XIP AI"
-              className="w-9 h-9 rounded-xl border border-blue-100 shrink-0"
-            />
-            <div className="min-w-0">
-              <p className="text-[11px] font-black tracking-tight text-blue-950 truncate">
-                {canInstall ? 'XIP AI Mobile App' : 'XIP AI Alerts'}
-              </p>
-              <p className="text-[10px] font-semibold text-blue-950/60 leading-tight">
-                {canInstall
-                  ? 'Use on mobile like an APK (No Play Store needed)'
-                  : 'Get instant alerts on payment approval'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleDismiss}
-            aria-label="Dismiss app prompt"
-            className="text-blue-950/35 hover:text-blue-950 p-1 shrink-0 transition-colors"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
+    <div className="fixed bottom-0 left-0 right-0 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80 z-[95]">
+      <div className="bg-white/95 backdrop-blur-xl border-t sm:border border-blue-100 rounded-t-2xl sm:rounded-2xl px-3.5 py-2.5 sm:p-3.5 shadow-[0_-8px_30px_rgba(15,23,42,0.10)] sm:shadow-[0_18px_45px_rgba(15,23,42,0.12)] text-blue-950 space-y-2 sm:space-y-2.5">
         {showManualGuide && canInstall && (
           <div className="text-[10px] font-semibold text-blue-900 bg-blue-50 border border-blue-100 rounded-xl p-2.5 leading-relaxed space-y-1">
             {isIos ? (
@@ -367,27 +348,71 @@ export default function PwaManager() {
           </p>
         )}
 
-        <div className="flex items-center gap-2">
-          {canInstall && (
+        <div className="flex items-center justify-between gap-2.5 sm:block sm:space-y-2.5">
+          <div className="flex items-center justify-between gap-2 min-w-0 flex-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src="/icons/icon-192x192.png"
+                alt="XIP AI"
+                width={36}
+                height={36}
+                className="w-9 h-9 rounded-xl border border-blue-100 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-[11px] font-black tracking-tight text-blue-950 truncate">
+                  {canInstall ? 'XIP AI Mobile App' : 'XIP AI Alerts'}
+                </p>
+                <p className="text-[10px] font-semibold text-blue-950/60 leading-tight truncate sm:whitespace-normal">
+                  {canInstall
+                    ? 'Install for quick studio access'
+                    : 'Get instant alerts on payment approval'}
+                </p>
+              </div>
+            </div>
             <button
               type="button"
-              disabled={isWorking}
-              onClick={handleInstallClick}
-              className="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-wider rounded-xl transition-all active:scale-95 disabled:opacity-50"
+              onClick={handleDismiss}
+              aria-label="Dismiss app prompt"
+              className="hidden sm:flex text-blue-950/40 hover:text-blue-950 p-1 shrink-0 transition-colors"
             >
-              📲 Install App
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+              </svg>
             </button>
-          )}
-          {canEnablePush && (
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {canInstall && (
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={handleInstallClick}
+                className="sm:flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-wider rounded-xl transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap"
+              >
+                📲 Install
+              </button>
+            )}
+            {canEnablePush && (
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={handleEnableNotifications}
+                className="sm:flex-1 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap"
+              >
+                🔔 Alerts
+              </button>
+            )}
             <button
               type="button"
-              disabled={isWorking}
-              onClick={handleEnableNotifications}
-              className="flex-1 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all active:scale-95 disabled:opacity-50"
+              onClick={handleDismiss}
+              aria-label="Dismiss app prompt"
+              className="sm:hidden w-8 h-8 flex items-center justify-center rounded-xl text-blue-950/50 hover:text-blue-950 hover:bg-blue-50 shrink-0 transition-colors"
             >
-              🔔 Enable Alerts
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+              </svg>
             </button>
-          )}
+          </div>
         </div>
       </div>
     </div>

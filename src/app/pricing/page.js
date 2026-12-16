@@ -198,7 +198,7 @@ export default function PricingPage() {
     const finalPrice = selectedPack ? getDiscountedPrice(selectedPack.price) : 0;
 
     return (
-        <div className="pt-28 sm:pt-32 pb-28 sm:pb-24 pl-4 pr-12 sm:px-6 min-h-screen bg-white text-blue-950">
+        <div className="pt-28 sm:pt-32 pb-28 sm:pb-24 px-4 sm:px-6 min-h-screen bg-white text-blue-950">
             <div className="max-w-6xl mx-auto space-y-12 sm:space-y-20 animate-slide-up">
                 {/* Sale Banner */}
                 <div className="relative overflow-hidden bg-blue-600 rounded-[2rem] sm:rounded-[2.5rem] p-6 sm:p-8 md:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl shadow-blue-600/20">
@@ -291,7 +291,7 @@ export default function PricingPage() {
                                     <div className="flex justify-between items-start gap-2">
                                         <div className={`w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center text-2xl md:text-3xl shrink-0 ${pack.id === '9_coins' || pack.id === '25_coins' ? 'bg-white/10' : 'bg-blue-50'}`}>{pack.icon}</div>
                                         <div className="text-right min-w-0">
-                                            <p className={`text-[10px] font-black uppercase tracking-widest ${pack.id === '9_coins' || pack.id === '25_coins' ? 'text-white/60' : 'text-blue-900/40'}`}>{pack.name}</p>
+                                            <h2 className={`text-xs font-black uppercase tracking-widest ${pack.id === '9_coins' || pack.id === '25_coins' ? 'text-white/80' : 'text-blue-900/60'}`}>{pack.name.replace(/\s*Pack$/i, '')}</h2>
                                             <div className="flex flex-col items-end">
                                                 {pack.originalPrice && (
                                                     <span className="text-[10px] line-through opacity-60 font-black italic">Rs {pack.originalPrice}</span>

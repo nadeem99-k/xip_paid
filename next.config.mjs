@@ -23,6 +23,21 @@ const nextConfig = {
       { protocol: 'https', hostname: '*.hf.space' }
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [
+          {
+            type: 'host',
+            value: 'xip-paid.vercel.app',
+          },
+        ],
+        destination: 'https://xippaid.cv/:path*',
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

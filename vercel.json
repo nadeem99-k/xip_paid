@@ -5,6 +5,19 @@
       "schedule": "0 5 * * *"
     }
   ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "xip-paid.vercel.app"
+        }
+      ],
+      "destination": "https://xippaid.cv/:path*",
+      "statusCode": 308
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

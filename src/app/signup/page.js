@@ -39,7 +39,7 @@ function SignupContent() {
                     <div className="inline-flex items-center gap-2 px-3 py-1 bg-blue-50 text-blue-600 rounded-full border border-blue-100 mb-2">
                         <span className="text-[9px] font-black uppercase tracking-widest">Network Registration</span>
                     </div>
-                    <h1 className="text-4xl md:text-5xl font-black tracking-tighter text-blue-950">Join <span className="text-blue-600">XIP PRO</span></h1>
+                    <h1 className="text-4xl md:text-5xl font-black tracking-tighter text-blue-950">Join <span className="text-blue-600">XIP AI</span></h1>
                     <p className="text-blue-950/40 font-bold uppercase tracking-widest text-[9px] md:text-[10px]">Create your secure generative node via Google.</p>
                 </div>
 
@@ -56,7 +56,7 @@ function SignupContent() {
                             onClick={handleGoogleSignUp}
                             className="w-full h-16 bg-white border-2 border-blue-50 rounded-2xl flex items-center justify-center gap-4 hover:bg-blue-50 transition-all font-black text-xs uppercase tracking-widest text-blue-950 disabled:opacity-50"
                         >
-                            <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" className="w-6 h-6" alt="Google" />
+                            <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" width={24} height={24} className="w-6 h-6" alt="Google" />
                             {isLoading ? "Launching..." : "Continue with Google"}
                         </button>
                     </div>

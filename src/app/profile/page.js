@@ -81,9 +81,9 @@ export default function ProfilePage() {
                                         <div className="space-y-2">
                                             <p className="text-[9px] font-black uppercase text-blue-950/30 tracking-widest">Your Referral Link</p>
                                             <div className="flex items-center gap-2 bg-blue-50/50 p-1.5 rounded-xl border border-blue-50">
-                                                <input readOnly value={`https://xip-paid.vercel.app?ref=${user.referral_code}`} className="bg-transparent text-[10px] font-bold text-blue-950 flex-1 ml-2 outline-none" />
+                                                <input readOnly value={`https://xippaid.cv?ref=${user.referral_code}`} className="bg-transparent text-[10px] font-bold text-blue-950 flex-1 ml-2 outline-none" />
                                                 <button onClick={() => {
-                                                    navigator.clipboard.writeText(`https://xip-paid.vercel.app?ref=${user.referral_code}`);
+                                                    navigator.clipboard.writeText(`https://xippaid.cv?ref=${user.referral_code}`);
                                                     alert("Link Copied!");
                                                 }} className="px-3 py-1.5 bg-white text-blue-600 text-[8px] font-black uppercase tracking-widest rounded-lg shadow-sm border border-blue-100">Copy</button>
                                             </div>

@@ -1,2 +1,20 @@
 # XIP AI
-> XIP AI is a premium AI image studio for photorealistic photo edits. Face Swap, HD Color & Clear, Mask Eraser and professional renders with face, pose and background preserved. Get 1 free coin every 24 hours. Coin packs from Rs 50. Fast 0.8s processing, no app needed. Works in the browser at https://xippaid.cv/
+
+> XIP AI is a browser-based AI photo studio for Face Swap, HD Color & Clear photo enhancement, and Mask Eraser edits with 0.8s processing and private history.
+
+## Pages
+
+- [Home](https://xippaid.cv/): AI Photo Editor, Face Swap, HD Color & Clear, and Mask Eraser overview with live studio previews and daily free coin details.
+- [Pricing](https://xippaid.cv/pricing): Coin packs in PKR with instant EasyPaisa and JazzCash payment proof upload.
+- [Support](https://xippaid.cv/support): Help center and contact form for account, coin, and technical assistance.
+- [Privacy Policy](https://xippaid.cv/privacy): Data handling, private gallery guarantees, and deletion request information.
+- [Terms of Service](https://xippaid.cv/terms): Terms governing platform use, coin purchases, and user content.
+
+## Pricing
+
+- Free Daily Coin: 1 free coin every 24 hours (+6 coins per verified referral signup)
+- Starter (3 Coins): Rs 50
+- Pro (9 Coins): Rs 160
+- Elite (25 Coins): Rs 400
+- Master (100 Coins): Rs 800
+- Payment Methods: EasyPaisa and JazzCash

@@ -29,6 +29,7 @@ const HOMEPAGE_JSON_LD = {
 export default function RootLayout({ children }) {
   const pathname = usePathname();
   const isDashboard = pathname?.startsWith('/dashboard');
+  const isNoIndexPage = pathname === '/login' || pathname === '/signup';
   const pageTitles = {
     '/': 'XIP AI | Premium AI Image Studio & Professional Render',
     '/pricing': 'Pricing & Coin Packs | XIP AI',
@@ -48,7 +49,9 @@ export default function RootLayout({ children }) {
       <head>
         <title>{pageTitle}</title>
         <meta name="description" content="Generate high-quality AI images, professional renders, and creative visual transformations. Join 800+ users worldwide." />
+        {isNoIndexPage && <meta name="robots" content="noindex, follow" />}
         {pathname === '/' && <link rel="canonical" href="https://xippaid.cv/" />}
+        {pathname === '/' && <link rel="preload" as="image" href="/images/slider-1.webp" type="image/webp" />}
         {pathname === '/' && (
           <script
             type="application/ld+json"
@@ -59,18 +62,19 @@ export default function RootLayout({ children }) {
         {/* Open Graph / Facebook */}
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://xippaid.cv/" />
-        <meta property="og:title" content="XIP AI | Create Breathtaking Photos" />
-        <meta property="og:description" content="Turn your ideas into reality with our premium Flux-powered AI. Get started with 1 free image daily!" />
-        <meta property="og:image" content="https://xippaid.cv/images/showcase.png" />
+        <meta property="og:title" content="XIP AI | AI Photo Editor, Face Swap & HD Photo Enhancer" />
+        <meta property="og:description" content="Face Swap, HD Color & Clear, and Mask Eraser powered by next-gen AI. Get started with 1 free coin daily!" />
+        <meta property="og:image" content="https://xippaid.cv/images/og-image.jpg" />
 
         {/* Twitter */}
         <meta property="twitter:card" content="summary_large_image" />
         <meta property="twitter:url" content="https://xippaid.cv/" />
-        <meta property="twitter:title" content="XIP AI | Premium AI Studio" />
-        <meta property="twitter:description" content="Professional AI image generation. High detail, low latency." />
-        <meta property="twitter:image" content="https://xippaid.cv/images/showcase.png" />
+        <meta property="twitter:title" content="XIP AI | AI Photo Editor & Face Swap Studio" />
+        <meta property="twitter:description" content="Professional AI Face Swap, HD Color & Clear, and Mask Eraser. High detail, low latency." />
+        <meta property="twitter:image" content="https://xippaid.cv/images/og-image.jpg" />
 
-        <link rel="icon" href="/logo.png" />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" type="image/png" href="/logo.png" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#2563eb" />
         <meta name="mobile-web-app-capable" content="yes" />
@@ -104,7 +108,7 @@ export default function RootLayout({ children }) {
           }}
         />
       </head>
-      <body className="antialiased selection:bg-white/10 selection:text-white pb-24 md:pb-12" suppressHydrationWarning>
+      <body className="antialiased selection:bg-white/10 selection:text-white pb-28 md:pb-12" suppressHydrationWarning>
         <Providers>
           <BroadcastBanner />
           <Navbar />

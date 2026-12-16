@@ -6,69 +6,35 @@ import { DEFAULT_COIN_PACKS, mergeCoinPacksWithSettings } from '@/lib/pricing';
 
 const slides = [
   {
-    image: "/images/slider-1.png",
-    titleTop: "Amazing",
-    titleAccent: "AI Photos",
-    subtitle: "Photorealistic edits with exact face, pose, and background preservation.",
+    image: "/images/slider-1.webp",
+    width: 1280,
+    height: 720,
+    titleTop: "AI Photo",
+    titleAccent: "Editor",
+    subtitle: "Photorealistic Face Swap, HD enhancement, and studio edits with exact face, pose, and background preservation.",
     tag: "Smart AI Studio"
   },
   {
-    image: "/images/slider-2.png",
-    titleTop: "Natural",
-    titleAccent: "Style Control",
-    subtitle: "Seamless outfit, swimwear, and identity edits ready in seconds.",
+    image: "/images/slider-2.webp",
+    width: 960,
+    height: 1200,
+    titleTop: "Mask",
+    titleAccent: "Eraser",
+    subtitle: "Cleanly remove masks, stickers, or overlays while restoring natural skin tone and lighting in seconds.",
     tag: "True Identity Lock"
   },
   {
-    image: "/images/slider-3.png",
+    image: "/images/slider-3.webp",
+    width: 960,
+    height: 960,
     titleTop: "Crystal",
     titleAccent: "8K Clarity",
-    subtitle: "High-definition aspect-ratio-true output powered by next-gen models.",
+    subtitle: "High-definition aspect-ratio-true HD Color & Clear output powered by next-gen models.",
     tag: "Ultra HD Output"
   }
 ];
 
 const studioModes = [
-  {
-    id: "bikini",
-    icon: "👙",
-    title: "Bikini Mode",
-    cost: "2 Coins",
-    badge: "Popular",
-    image: "/images/slider-2.png",
-    desc: "Clean two-piece swimwear styling while keeping face, pose, lighting, and background untouched.",
-    highlights: ["Two-piece swimwear coverage", "1:1 Face & hair lock", "Original background kept"]
-  },
-  {
-    id: "nude",
-    icon: "🔞",
-    title: "Nude Mode",
-    cost: "6 Coins",
-    badge: "Pro",
-    image: "/images/slider-1.png",
-    desc: "Full-body transformation matching natural proportions, realistic skin texture, and soft lighting.",
-    highlights: ["Natural body proportions", "Seamless shadow blending", "Zero pose distortion"]
-  },
-  {
-    id: "remover",
-    icon: "🧼",
-    title: "Mask Eraser",
-    cost: "2 Coins",
-    badge: "Clean",
-    image: "/images/slider-3.png",
-    desc: "Restore covered faces cleanly by removing masks, stickers, or emoji overlays in one click.",
-    highlights: ["Natural facial restoration", "Matches eyes & skin tone", "Clothing & scene untouched"]
-  },
-  {
-    id: "enhance",
-    icon: "🌈",
-    title: "HD Color & Clear",
-    cost: "1 Coin",
-    badge: "Ultra HD",
-    image: "/images/slider-3.png",
-    desc: "Turn blurry, noisy, or dull photos into crystal-clear, sharp, vibrant colorful Ultra-HD shots.",
-    highlights: ["Sharp Ultra-HD clarity", "Rich vibrant colors", "100% original scene preserved"]
-  },
   {
     id: "faceswap",
     icon: "🔄",
@@ -76,8 +42,34 @@ const studioModes = [
     cost: "2 Coins",
     badge: "1:1 Match",
     image: "/examples/result_swap.png",
+    width: 1024,
+    height: 1024,
     desc: "Transfer any source face onto a target scene with seamless skin tone, angle, and lighting.",
     highlights: ["Exact facial identity clone", "Matches target lighting", "Works on portrait & full body"]
+  },
+  {
+    id: "enhance",
+    icon: "🌈",
+    title: "HD Color & Clear",
+    cost: "1 Coin",
+    badge: "Ultra HD",
+    image: "/images/slider-3.webp",
+    width: 960,
+    height: 960,
+    desc: "Turn blurry, noisy, or dull photos into crystal-clear, sharp, vibrant colorful Ultra-HD shots.",
+    highlights: ["Sharp Ultra-HD clarity", "Rich vibrant colors", "100% original scene preserved"]
+  },
+  {
+    id: "remover",
+    icon: "🧼",
+    title: "Mask Eraser",
+    cost: "2 Coins",
+    badge: "Clean",
+    image: "/images/slider-2.webp",
+    width: 960,
+    height: 1200,
+    desc: "Restore covered faces cleanly by removing masks, stickers, or emoji overlays in one click.",
+    highlights: ["Natural facial restoration", "Matches eyes & skin tone", "Clothing & scene untouched"]
   }
 ];
 
@@ -95,8 +87,8 @@ const faqs = [
     a: "Pick any coin pack on the Pricing or Buy Coins tab, send the amount to the active EasyPaisa or JazzCash account, and upload your payment screenshot. Once approved, coins are added instantly."
   },
   {
-    q: "Does Bikini Mode keep the original face and background?",
-    a: "Yes. Our prompt pipeline strictly locks facial features, hair, body proportions, pose, lighting, and background while replacing only the clothing with a well-fitted two-piece bikini."
+    q: "Does Face Swap keep the original lighting and background?",
+    a: "Yes. Our pipeline strictly preserves facial features, skin tone, lighting, and the target scene background while seamlessly blending the swapped face."
   }
 ];
 
@@ -143,7 +135,7 @@ export default function Home() {
   const { user, isLoading } = useUser();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [activeModeId, setActiveModeId] = useState("bikini");
+  const [activeModeId, setActiveModeId] = useState("faceswap");
   const [openFaq, setOpenFaq] = useState(0);
   const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
 
@@ -197,6 +189,11 @@ export default function Home() {
               <img
                 src={slide.image}
                 alt={`${slide.titleTop} ${slide.titleAccent}`}
+                width={slide.width}
+                height={slide.height}
+                loading={index === 0 ? "eager" : "lazy"}
+                fetchPriority={index === 0 ? "high" : undefined}
+                decoding={index === 0 ? "sync" : "async"}
                 className={`w-full h-full object-cover transition-transform duration-[6500ms] ease-out ${
                   index === currentSlide ? "scale-105" : "scale-100"
                 }`}
@@ -208,21 +205,21 @@ export default function Home() {
         </div>
 
         {/* Split Hero Content */}
-        <div className="relative z-20 max-w-7xl mx-auto w-full pl-4 pr-12 sm:px-6 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-7 text-center lg:text-left flex flex-col items-center lg:items-start animate-fade-in-up">
+        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="lg:col-span-7 min-w-0 text-center lg:text-left flex flex-col items-center lg:items-start animate-fade-in-up">
             <div className="inline-flex items-center gap-2.5 px-4 py-1.5 bg-blue-600/95 backdrop-blur-md text-white text-[10px] font-black tracking-[0.28em] uppercase rounded-full mb-6 border border-white/30 shadow-lg shadow-blue-600/20">
               <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
               <span>{activeSlide.tag}</span>
             </div>
 
-            <h1 className="text-xs sm:text-sm font-black tracking-[0.2em] uppercase text-blue-700 mb-3">
-              XIP AI - Premium AI Image Studio
-            </h1>
-
-            <p className="text-5xl sm:text-7xl md:text-8xl font-black tracking-tighter text-blue-950 mb-5 leading-[0.95] drop-shadow-sm">
-              {activeSlide.titleTop} <br />
-              <span className="text-gradient italic font-semibold">{activeSlide.titleAccent}</span>
+            <p className="text-xs sm:text-sm font-black tracking-[0.2em] uppercase text-blue-700 mb-3">
+              XIP AI — Premium AI Photo Studio
             </p>
+
+            <h1 className="text-[clamp(2rem,7vw,4.5rem)] font-black tracking-tight text-blue-950 mb-5 leading-[1.06] drop-shadow-sm max-w-full break-words">
+              AI Photo Editor,{" "}
+              <span className="text-gradient italic font-semibold">Face Swap &amp; HD Photo Enhancer</span>
+            </h1>
 
             <p className="text-base sm:text-lg md:text-xl text-blue-950/75 font-medium tracking-tight max-w-xl mb-6 leading-relaxed">
               {activeSlide.subtitle}
@@ -259,9 +256,12 @@ export default function Home() {
             <div className="bg-white/85 backdrop-blur-xl rounded-[2.5rem] p-4 border border-white shadow-2xl shadow-blue-950/10 space-y-4">
               <div className="relative aspect-[4/3] rounded-[2rem] overflow-hidden bg-blue-50">
                 <img
-                  src={slides[currentSlide].image}
-                  alt="Studio Preview"
-                  className="w-full h-full object-cover transition-all duration-700 ease-out"
+                  src={activeSlide.image}
+                  alt="XIP AI Studio Preview"
+                  width={activeSlide.width}
+                  height={activeSlide.height}
+                  loading={currentSlide === 0 ? "eager" : "lazy"}
+                  className="w-full h-full object-cover object-top transition-all duration-700 ease-out"
                 />
                 <div className="absolute top-3.5 left-3.5 px-3 py-1 bg-white/90 backdrop-blur-md rounded-full text-[9px] font-black uppercase tracking-widest text-blue-950 shadow-sm">
                   🔒 Private Studio Engine
@@ -317,7 +317,7 @@ export default function Home() {
       </section>
 
       {/* Trust Stats */}
-      <section className="w-full max-w-6xl mx-auto pl-4 pr-12 sm:px-6 -mt-10 md:-mt-14 relative z-30">
+      <section className="w-full max-w-6xl mx-auto px-4 sm:px-6 -mt-10 md:-mt-14 relative z-30">
         <Reveal>
           <div className="grid grid-cols-2 md:grid-cols-4 text-center bg-white/95 backdrop-blur-xl rounded-[2rem] md:rounded-[2.5rem] p-3 md:p-4 border border-blue-100 shadow-xl shadow-blue-950/[0.05] divide-y md:divide-y-0 md:divide-x divide-blue-50">
             <div className="p-5 md:p-6">
@@ -341,7 +341,7 @@ export default function Home() {
       </section>
 
       {/* Interactive Studio Modes Explorer */}
-      <section className="w-full py-20 md:py-28 pl-4 pr-12 sm:px-6 max-w-7xl mx-auto">
+      <section className="w-full py-20 md:py-28 px-4 sm:px-6 max-w-7xl mx-auto">
         <Reveal>
           <div className="text-center mb-12 md:mb-16 space-y-3">
             <span className="inline-block px-3.5 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black tracking-widest uppercase border border-blue-100">
@@ -406,7 +406,10 @@ export default function Home() {
                   <img
                     src={activeMode.image}
                     alt={activeMode.title}
-                    className="w-full h-full object-cover transition-all duration-500"
+                    width={activeMode.width}
+                    height={activeMode.height}
+                    loading="lazy"
+                    className="w-full h-full object-cover object-top transition-all duration-500"
                   />
                 </div>
                 <div className="space-y-5">
@@ -443,7 +446,7 @@ export default function Home() {
       </section>
 
       {/* Workflow Section */}
-      <section className="w-full py-16 md:py-24 pl-4 pr-12 sm:px-6 max-w-7xl mx-auto">
+      <section className="w-full py-16 md:py-24 px-4 sm:px-6 max-w-7xl mx-auto">
         <Reveal>
           <div className="grid lg:grid-cols-2 gap-12 md:gap-20 items-center">
             <div className="space-y-6 md:space-y-8">
@@ -463,7 +466,7 @@ export default function Home() {
                   {
                     step: "2",
                     title: "Choose Mode & Style",
-                    desc: "Pick Bikini, Nude, Mask Eraser, HD Color & Clear, or Face Swap with optional custom styling."
+                    desc: "Pick Face Swap, HD Color & Clear, or Mask Eraser with optional custom styling inside the studio."
                   },
                   {
                     step: "3",
@@ -497,9 +500,12 @@ export default function Home() {
               <div className="absolute -inset-4 bg-blue-100/50 rounded-[3rem] blur-2xl -z-10" />
               <div className="glass p-2.5 md:p-3 rounded-[2.5rem] md:rounded-[3rem] border-white shadow-2xl relative overflow-hidden group">
                 <img
-                  src="/images/showcase.png"
+                  src="/images/showcase.webp"
+                  width={960}
+                  height={1200}
+                  loading="lazy"
                   className="w-full rounded-[2rem] md:rounded-[2.5rem] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                  alt="AI Studio Showcase"
+                  alt="XIP AI Studio Showcase"
                 />
                 <div className="absolute bottom-6 left-6 right-6 p-4 md:p-5 glass border-white/40 rounded-2xl animate-float">
                   <div className="flex items-center justify-between gap-4">
@@ -522,7 +528,7 @@ export default function Home() {
       </section>
 
       {/* Bento Features */}
-      <section className="w-full py-20 md:py-28 pl-4 pr-12 sm:px-6 bg-blue-50/40 border-y border-blue-50">
+      <section className="w-full py-20 md:py-28 px-4 sm:px-6 bg-blue-50/40 border-y border-blue-50">
         <div className="max-w-7xl mx-auto">
           <Reveal>
             <div className="text-center mb-14 md:mb-16 space-y-3">
@@ -540,11 +546,11 @@ export default function Home() {
               <div className="sm:col-span-2 glass rounded-[2.25rem] p-8 md:p-10 flex flex-col justify-between border-white shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden relative group">
                 <div className="absolute -top-10 -right-10 w-44 h-44 bg-blue-600/5 rounded-full blur-2xl group-hover:bg-blue-600/10 transition-colors duration-500" />
                 <div className="flex items-center gap-3">
-                  <img src="/examples/source_face.png" alt="Face example" className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow" />
+                  <img src="/examples/source_face.png" alt="Face example" width={48} height={48} loading="lazy" className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow" />
                   <span className="text-blue-400 font-black">+</span>
-                  <img src="/examples/target_body.png" alt="Target example" className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow" />
+                  <img src="/examples/target_body.png" alt="Target example" width={48} height={48} loading="lazy" className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow" />
                   <span className="text-blue-600 font-black">→</span>
-                  <img src="/examples/result_swap.png" alt="Swap result" className="w-14 h-14 rounded-2xl object-cover border-2 border-blue-500 shadow-md" />
+                  <img src="/examples/result_swap.png" alt="Swap result" width={56} height={56} loading="lazy" className="w-14 h-14 rounded-2xl object-cover border-2 border-blue-500 shadow-md" />
                 </div>
                 <div className="space-y-2 mt-6 relative z-10">
                   <h3 className="text-2xl md:text-3xl font-black text-blue-950 tracking-tight">1:1 Face Swap &amp; Identity Lock</h3>
@@ -613,7 +619,7 @@ export default function Home() {
       </section>
 
       {/* Live Coin Packs Preview */}
-      <section className="w-full py-20 md:py-28 pl-4 pr-12 sm:px-6 max-w-7xl mx-auto">
+      <section className="w-full py-20 md:py-28 px-4 sm:px-6 max-w-7xl mx-auto">
         <Reveal>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
             <div className="space-y-3">
@@ -655,9 +661,9 @@ export default function Home() {
                       {pack.icon}
                     </div>
                     <div className="text-right">
-                      <p className={`text-[10px] font-black uppercase tracking-widest ${isHighlighted ? "text-blue-100" : "text-blue-900/40"}`}>
-                        {pack.name}
-                      </p>
+                      <h3 className={`text-xs font-black uppercase tracking-widest ${isHighlighted ? "text-blue-100" : "text-blue-700"}`}>
+                        {pack.name.replace(/\s*Pack$/i, '')}
+                      </h3>
                       {pack.originalPrice && (
                         <span className="text-[10px] line-through opacity-60 font-bold block">Rs {pack.originalPrice}</span>
                       )}
@@ -665,7 +671,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div>
-                    <h3 className="text-xl font-black tracking-tight">{pack.coins} Coins</h3>
+                    <p className="text-xl font-black tracking-tight">{pack.coins} Coins</p>
                     <p className={`text-xs font-medium mt-1 ${isHighlighted ? "text-blue-100" : "text-blue-900/55"}`}>
                       {pack.description}
                     </p>
@@ -683,7 +689,7 @@ export default function Home() {
       </section>
 
       {/* Smooth FAQ Accordion */}
-      <section className="w-full pt-12 pb-24 md:py-20 pl-4 pr-12 sm:px-6 max-w-4xl mx-auto">
+      <section className="w-full pt-12 pb-24 md:py-20 px-4 sm:px-6 max-w-4xl mx-auto">
         <Reveal>
           <div className="text-center mb-10 space-y-2">
             <span className="inline-block px-3.5 py-1 bg-blue-50 text-blue-600 rounded-full text-[10px] font-black tracking-widest uppercase border border-blue-100">
@@ -735,7 +741,7 @@ export default function Home() {
       </section>
 
       {/* Bottom CTA Banner */}
-      <section className="w-full pt-8 pb-28 md:py-24 pl-4 pr-12 sm:px-6">
+      <section className="w-full pt-8 pb-28 md:py-24 px-4 sm:px-6">
         <Reveal>
           <div className="max-w-5xl mx-auto bg-gradient-to-br from-blue-600 to-blue-700 rounded-[2.5rem] md:rounded-[3rem] p-10 md:p-16 text-center text-white shadow-2xl shadow-blue-600/20 relative overflow-hidden">
             <div className="absolute -top-24 -right-24 w-64 h-64 bg-white/10 rounded-full blur-3xl pointer-events-none" />
@@ -744,7 +750,7 @@ export default function Home() {
                 Ready to Create?
               </span>
               <h2 className="text-3xl md:text-5xl font-black tracking-tighter leading-tight">
-                Start Creating With XIP Studio Today
+                Start Creating With XIP AI Today
               </h2>
               <p className="text-blue-50/85 text-sm md:text-base font-medium">
                 Claim your daily free coin, invite friends for +6 coins per signup, or pick a coin pack starting at Rs {coinPacks[0]?.price || 50}.

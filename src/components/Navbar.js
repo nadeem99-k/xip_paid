@@ -59,7 +59,17 @@ export default function Navbar() {
 
     const isAuthPage = pathname === '/login' || pathname === '/signup';
 
-    const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
+    const toggleMenu = () => setIsMenuOpen((prev) => !prev);
+
+    useEffect(() => {
+        setIsMenuOpen(false);
+    }, [pathname]);
+
+    useEffect(() => {
+        window.dispatchEvent(
+            new CustomEvent('xip:mobile-menu-toggle', { detail: { open: isMenuOpen } })
+        );
+    }, [isMenuOpen]);
 
     const handleSignOut = async () => {
         if (isSigningOut) return; // Prevent double-clicks
@@ -94,7 +104,7 @@ export default function Navbar() {
         <nav className="fixed top-0 left-0 right-0 z-[60] glass border-b border-blue-100 px-6 py-4">
             <div className="container mx-auto flex justify-between items-center">
                 <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-                    <img src="/logo.png" alt="XIP AI" className="h-10 w-auto" />
+                    <img src="/logo.png" alt="XIP AI" width={40} height={40} className="h-10 w-auto" />
                 </Link>
 
                 {/* Desktop Menu */}

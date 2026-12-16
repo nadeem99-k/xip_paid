@@ -8,11 +8,11 @@ export default function Footer() {
     const isAuthPage = pathname === '/login' || pathname === '/signup';
 
     return (
-        <footer className="w-full pt-16 pb-32 md:py-24 pl-4 pr-12 sm:px-6 border-t border-blue-50 bg-blue-50/30">
+        <footer className="w-full pt-16 pb-36 md:py-24 px-4 sm:px-6 border-t border-blue-50 bg-blue-50/30">
             <div className="max-w-7xl mx-auto grid sm:grid-cols-2 md:grid-cols-4 gap-12 md:gap-16 text-center md:text-left">
                 <div className="sm:col-span-2 space-y-6 md:space-y-8">
                     <div className="flex justify-center md:justify-start">
-                        <img src="/logo.png" alt="XIP AI" className="h-12 w-auto" />
+                        <img src="/logo.png" alt="XIP AI" width={48} height={48} className="h-12 w-auto" />
                     </div>
                     <p className="text-blue-950/50 font-medium leading-relaxed max-w-sm mx-auto md:mx-0 text-sm md:text-base">
                         Pushing the boundaries of generative aesthetics through research and design excellence. Join the vanguard of AI synthesis.
