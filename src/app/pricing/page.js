@@ -242,7 +242,7 @@ export default function PricingPage() {
                         <span className="text-[10px] font-black uppercase tracking-widest text-blue-600/60">Monetization System v2.0</span>
                     </div>
                     <h1 className="text-4xl md:text-6xl font-black tracking-tighter text-blue-950">Unlock <span className="text-blue-600">Full Access</span></h1>
-                    <p className="text-blue-950/40 font-bold uppercase tracking-widest text-[9px] md:text-[10px] leading-relaxed">Free users are limited to 1 image per day. <br className="hidden md:block" />Buy a pack to remove all limits and start creating!</p>
+                    <p className="text-blue-950/40 font-bold uppercase tracking-widest text-[9px] md:text-[10px] leading-relaxed">Start with 1 free coin every 24 hours. <br className="hidden md:block" />Buy a coin pack anytime for instant generations and full access!</p>
                 </div>
 
                 {paymentMessage.text && (

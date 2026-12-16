@@ -31,7 +31,7 @@ export async function POST(req) {
             return NextResponse.json({ error: `Insufficient coins. Face Swap costs ${cost} coins.` }, { status: 403 });
         }
 
-        // Check daily limits
+        // Fetch current daily usage count for analytics tracking
         const today = new Date().toISOString().split('T')[0];
         const { data: usageData } = await adminDb
             .from("daily_usage")
@@ -41,13 +41,6 @@ export async function POST(req) {
             .maybeSingle();
 
         const currentUsage = usageData?.generation_count || 0;
-        const isFreeUser = !user.package || user.package === 'free' || user.package === 'trial';
-
-        if (isFreeUser && currentUsage >= 1) {
-            return NextResponse.json({ 
-                error: "Daily limit reached for Free plan (1 image/day). Please upgrade your plan for unlimited generations." 
-            }, { status: 403 });
-        }
 
         if (!sourceFile || !targetFile) {
             return NextResponse.json({ error: "Both source face and target image are required" }, { status: 400 });

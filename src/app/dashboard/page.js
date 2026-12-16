@@ -90,7 +90,6 @@ function DashboardContent() {
     const [claimMessage, setClaimMessage] = useState({ text: '', type: '' });
     const [currentUsage, setCurrentUsage] = useState(0);
     const [isLoadingUsage, setIsLoadingUsage] = useState(false);
-    const [showLimitModal, setShowLimitModal] = useState(false);
 
     // Face Swap State
     const [fsSource, setFsSource] = useState(null);
@@ -651,14 +650,10 @@ function DashboardContent() {
 
                 // No redirection - User stays on Studio to see result
             } else {
-                if (data.error && data.error.includes("Daily limit reached")) {
-                    setShowLimitModal(true);
-                } else {
-                    const isRetryable = data.retryable !== false && res.status !== 422;
-                    setGenError(data.error || "Please wait a moment and try again.");
-                    setGenRetryable(isRetryable);
-                    if (isRetryable) setRetryCooldown(4);
-                }
+                const isRetryable = data.retryable !== false && res.status !== 422;
+                setGenError(data.error || "Please wait a moment and try again.");
+                setGenRetryable(isRetryable);
+                if (isRetryable) setRetryCooldown(4);
             }
         } catch (err) {
             setGenError("Connection hiccup — please wait a few seconds and try again. No coins were deducted.");
@@ -722,14 +717,10 @@ function DashboardContent() {
                 };
                 setHistory(prev => [newGen, ...prev]);
             } else {
-                if (data.error && data.error.includes("Daily limit reached")) {
-                    setShowLimitModal(true);
-                } else {
-                    const isRetryable = data.retryable !== false && res.status !== 422;
-                    setGenError(data.error || "Please wait a moment and try again.");
-                    setGenRetryable(isRetryable);
-                    if (isRetryable) setRetryCooldown(4);
-                }
+                const isRetryable = data.retryable !== false && res.status !== 422;
+                setGenError(data.error || "Please wait a moment and try again.");
+                setGenRetryable(isRetryable);
+                if (isRetryable) setRetryCooldown(4);
             }
         } catch (err) {
             setGenError("Connection hiccup — please wait a few seconds and try again. No coins were deducted.");
@@ -887,14 +878,6 @@ function DashboardContent() {
                                                 <div className="px-4 py-2 bg-yellow-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-yellow-500/20">🪙 {displayUser?.coins || 0} Coins</div>
                                                 <span className="text-xs font-black uppercase tracking-widest text-blue-950">{displayUser?.package || 'Starter'} Plan</span>
                                             </div>
-                                            {isFreeUser && (
-                                                <div className="flex flex-col items-end gap-1 mt-1 pr-2">
-                                                    <span className="text-[8px] font-black text-blue-900/40 uppercase tracking-widest">Daily Limit Status</span>
-                                                    <div className="w-32 h-1 bg-blue-100 rounded-full overflow-hidden">
-                                                        <div className={`h-full transition-all duration-1000 ${currentUsage >= 1 ? 'w-full bg-red-400' : 'w-0'}`}></div>
-                                                    </div>
-                                                </div>
-                                            )}
                                         </div>
                                     </div>
                                     {claimMessage.text && (
@@ -2041,38 +2024,7 @@ function DashboardContent() {
                         </div>
                     )}
 
-                    {/* Limit Reached Modal */}
-                    {showLimitModal && (
-                        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-blue-950/40 backdrop-blur-sm animate-fade-in">
-                            <div className="bg-white rounded-[3rem] p-10 max-w-md w-full shadow-2xl border border-blue-50 text-center space-y-6 animate-slide-up relative overflow-hidden">
-                                <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-purple-500 to-blue-500"></div>
-                                <button onClick={() => setShowLimitModal(false)} className="absolute top-6 right-6 w-8 h-8 flex items-center justify-center rounded-full bg-blue-50 text-blue-900/40 hover:bg-red-50 hover:text-red-500 transition-all font-bold">×</button>
-                                
-                                <div className="w-20 h-20 mx-auto bg-red-50 rounded-full flex items-center justify-center text-4xl mb-2">
-                                    🛑
-                                </div>
-                                <h2 className="text-2xl font-black text-blue-950 tracking-tighter">Free Limit Reached!</h2>
-                                <p className="text-sm font-bold text-blue-950/60 leading-relaxed">
-                                    You&apos;ve reached your free daily limit! Buy a plan to unlock unlimited generations, premium models, and faster speeds.
-                                </p>
-                                
-                                <div className="pt-4 space-y-3">
-                                    <button 
-                                        onClick={() => { setShowLimitModal(false); setActiveTab('billing'); }}
-                                        className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-blue-700 transition-all shadow-xl shadow-blue-600/20"
-                                    >
-                                        🚀 View Premium Plans
-                                    </button>
-                                    <button 
-                                        onClick={() => setShowLimitModal(false)}
-                                        className="w-full py-4 bg-gray-50 text-blue-950/40 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-gray-100 transition-all"
-                                    >
-                                        Maybe Later
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                    {/* Limit Modal removed: all users with coins can generate without daily cap */}
 
                 </div >
             </main >

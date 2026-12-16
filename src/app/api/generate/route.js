@@ -44,9 +44,9 @@ export async function POST(req) {
             return NextResponse.json({ error: `Insufficient coins. ${mode} mode costs ${cost} coin${cost === 1 ? '' : 's'}.` }, { status: 403 });
         }
 
-        // 2. CHECK DAILY LIMITS
+        // Fetch current daily usage count for analytics tracking
         const today = new Date().toISOString().split('T')[0];
-        const { data: usageData, error: usageError } = await adminDb
+        const { data: usageData } = await adminDb
             .from("daily_usage")
             .select("generation_count")
             .eq("user_id", user.id)
@@ -54,13 +54,6 @@ export async function POST(req) {
             .maybeSingle();
 
         const currentUsage = usageData?.generation_count || 0;
-        const isFreeUser = !user.package || user.package === 'free' || user.package === 'trial';
-
-        if (isFreeUser && currentUsage >= 1) {
-            return NextResponse.json({ 
-                error: "Daily limit reached for Free plan (1 image/day). Please upgrade your plan for unlimited generations." 
-            }, { status: 403 });
-        }
 
         if (!file) {
             return NextResponse.json({ error: "Image file is required" }, { status: 400 });
