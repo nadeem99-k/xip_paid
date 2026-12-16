@@ -44,13 +44,17 @@ function DashboardContent() {
     const [pendingAdultMode, setPendingAdultMode] = useState(null);
 
     useEffect(() => {
-        try {
-            if (localStorage.getItem('xip_age_confirmed_18') === '1') {
-                setAgeConfirmed18(true);
+        const rafId = requestAnimationFrame(() => {
+            try {
+                if (localStorage.getItem('xip_age_confirmed_18') === '1') {
+                    setAgeConfirmed18(true);
+                    setSelectedMode('bikini');
+                }
+            } catch {
+                // ignore
             }
-        } catch {
-            // ignore
-        }
+        });
+        return () => cancelAnimationFrame(rafId);
     }, []);
 
     const handleSelectMode = (mode) => {
@@ -68,10 +72,8 @@ function DashboardContent() {
         } catch {
             // ignore
         }
-        if (pendingAdultMode) {
-            setSelectedMode(pendingAdultMode);
-            setPendingAdultMode(null);
-        }
+        setSelectedMode(pendingAdultMode || 'bikini');
+        setPendingAdultMode(null);
     };
     const [provider, setProvider] = useState('agnes');
     const [selectedModel, setSelectedModel] = useState('agnes-image-2.5-flash');
