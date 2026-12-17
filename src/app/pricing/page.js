@@ -8,8 +8,11 @@ import { isPushSupported, subscribeToPushNotifications } from '@/lib/pwa-client'
 import {
     DEFAULT_COIN_PACKS,
     DEFAULT_PAYMENT_METHODS,
+    DEFAULT_PRO_MAX_OFFER,
+    PRO_MAX_PLAN,
     mergeCoinPacksWithSettings,
-    mergePaymentMethodsWithSettings
+    mergePaymentMethodsWithSettings,
+    mergeProMaxWithSettings
 } from '@/lib/pricing';
 
 export default function PricingPage() {
@@ -28,11 +31,14 @@ export default function PricingPage() {
     const [promoError, setPromoError] = useState('');
 
     const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
+    const [proMaxPlan, setProMaxPlan] = useState(PRO_MAX_PLAN);
     const [paymentInfo, setPaymentInfo] = useState(DEFAULT_PAYMENT_METHODS);
     const [paymentMethod, setPaymentMethod] = useState('easypaisa');
     const [flashSaleEndMs, setFlashSaleEndMs] = useState(null);
+    const [proMaxOfferEndMs, setProMaxOfferEndMs] = useState(Date.parse(DEFAULT_PRO_MAX_OFFER.endsAt));
     const [serverOffsetMs, setServerOffsetMs] = useState(0);
     const [timeLeft, setTimeLeft] = useState(null);
+    const [proMaxTimeLeft, setProMaxTimeLeft] = useState(null);
 
     useEffect(() => {
         fetch('/api/settings')
@@ -42,6 +48,7 @@ export default function PricingPage() {
                     const pr = data.settings.find(s => s.key === 'pricing');
                     if (pr?.value) {
                         setCoinPacks(mergeCoinPacksWithSettings(pr.value));
+                        setProMaxPlan(mergeProMaxWithSettings(pr.value));
                     }
                     const pm = data.settings.find(s => s.key === 'payment_methods');
                     if (pm?.value) {
@@ -53,17 +60,32 @@ export default function PricingPage() {
                     }
 
                     const flashSale = data.flashSale || data.settings.find(s => s.key === 'flash_sale')?.value;
+                    const proMaxOffer = data.proMaxOffer || data.settings.find(s => s.key === 'pro_max_offer')?.value || DEFAULT_PRO_MAX_OFFER;
                     const offset = data.serverTime ? Date.parse(data.serverTime) - Date.now() : 0;
                     const validOffset = Number.isFinite(offset) ? offset : 0;
+                    setServerOffsetMs(validOffset);
+
                     if (flashSale?.enabled !== false && flashSale?.endsAt) {
                         const endMs = Date.parse(flashSale.endsAt);
                         if (Number.isFinite(endMs) && endMs > Date.now() + validOffset) {
-                            setServerOffsetMs(validOffset);
                             setFlashSaleEndMs(endMs);
                         } else {
                             setFlashSaleEndMs(null);
                             setTimeLeft(null);
                         }
+                    }
+
+                    if (proMaxOffer?.enabled !== false && proMaxOffer?.endsAt) {
+                        const pmEndMs = Date.parse(proMaxOffer.endsAt);
+                        if (Number.isFinite(pmEndMs) && pmEndMs > Date.now() + validOffset) {
+                            setProMaxOfferEndMs(pmEndMs);
+                        } else {
+                            setProMaxOfferEndMs(null);
+                            setProMaxTimeLeft(null);
+                        }
+                    } else {
+                        setProMaxOfferEndMs(null);
+                        setProMaxTimeLeft(null);
                     }
                 }
             })
@@ -71,24 +93,45 @@ export default function PricingPage() {
     }, []);
 
     useEffect(() => {
-        if (!flashSaleEndMs) {
-            setTimeLeft(null);
-            return;
-        }
+        const formatDiff = (diff) => {
+            const totalSeconds = Math.floor(diff / 1000);
+            return {
+                d: Math.floor(totalSeconds / 86400),
+                h: Math.floor((totalSeconds % 86400) / 3600),
+                m: Math.floor((totalSeconds % 3600) / 60),
+                s: totalSeconds % 60,
+            };
+        };
 
         const computeRemaining = () => {
-            const diff = flashSaleEndMs - (Date.now() + serverOffsetMs);
-            if (diff <= 0) {
+            const now = Date.now() + serverOffsetMs;
+            let active = false;
+
+            if (flashSaleEndMs) {
+                const diff = flashSaleEndMs - now;
+                if (diff > 0) {
+                    setTimeLeft(formatDiff(diff));
+                    active = true;
+                } else {
+                    setTimeLeft(null);
+                }
+            } else {
                 setTimeLeft(null);
-                return false;
             }
-            const totalSeconds = Math.floor(diff / 1000);
-            const d = Math.floor(totalSeconds / 86400);
-            const h = Math.floor((totalSeconds % 86400) / 3600);
-            const m = Math.floor((totalSeconds % 3600) / 60);
-            const s = totalSeconds % 60;
-            setTimeLeft({ d, h, m, s });
-            return true;
+
+            if (proMaxOfferEndMs) {
+                const pmDiff = proMaxOfferEndMs - now;
+                if (pmDiff > 0) {
+                    setProMaxTimeLeft(formatDiff(pmDiff));
+                    active = true;
+                } else {
+                    setProMaxTimeLeft(null);
+                }
+            } else {
+                setProMaxTimeLeft(null);
+            }
+
+            return active;
         };
 
         if (!computeRemaining()) return;
@@ -99,7 +142,7 @@ export default function PricingPage() {
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [flashSaleEndMs, serverOffsetMs]);
+    }, [flashSaleEndMs, proMaxOfferEndMs, serverOffsetMs]);
 
     const handleCopy = (text, field) => {
         navigator.clipboard.writeText(text);
@@ -148,17 +191,22 @@ export default function PricingPage() {
 
     const handlePaymentUpload = async (e) => {
         e.preventDefault();
-        const pack = coinPacks.find(p => p.id === selectedPackage);
+        const pack = selectedPackage === proMaxPlan.id
+            ? proMaxPlan
+            : coinPacks.find(p => p.id === selectedPackage);
         if (!paymentProof || !pack) return;
 
         const finalPrice = getDiscountedPrice(pack.price);
+        const packagePayload = pack.id === proMaxPlan.id
+            ? proMaxPlan.packageLabel
+            : `${pack.coins} Coins`;
 
         setIsUploading(true);
         const formData = new FormData();
         formData.append('proof', paymentProof);
         formData.append('amount', finalPrice);
         formData.append('method', paymentMethod);
-        formData.append('package', `${pack.coins} Coins`);
+        formData.append('package', packagePayload);
         if (promoData) {
             formData.append('promo_code', promoData.code);
         }
@@ -194,7 +242,9 @@ export default function PricingPage() {
         }
     };
 
-    const selectedPack = coinPacks.find(p => p.id === selectedPackage);
+    const selectedPack = selectedPackage === proMaxPlan.id
+        ? proMaxPlan
+        : coinPacks.find(p => p.id === selectedPackage);
     const finalPrice = selectedPack ? getDiscountedPrice(selectedPack.price) : 0;
 
     return (
@@ -277,7 +327,78 @@ export default function PricingPage() {
                 )}
 
                 {!selectedPackage ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8 max-w-6xl mx-auto">
+                    <div className="space-y-10 max-w-6xl mx-auto">
+                        {proMaxTimeLeft && (
+                            <div className="relative overflow-hidden rounded-[2.5rem] sm:rounded-[3rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-6 sm:p-10 md:p-12 border border-amber-400/30 shadow-2xl shadow-blue-950/25">
+                                <div className="absolute -top-24 -right-24 w-80 h-80 bg-amber-400/15 rounded-full blur-3xl pointer-events-none" />
+                                <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
+
+                                <div className="relative z-10 grid lg:grid-cols-12 gap-8 items-center">
+                                    <div className="lg:col-span-7 space-y-5">
+                                        <div className="flex flex-wrap items-center gap-2.5">
+                                            <span className="px-3.5 py-1.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest shadow-lg">
+                                                🔥 {proMaxPlan.badge}
+                                            </span>
+                                            <span className="px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-amber-200 text-[10px] font-black uppercase tracking-widest">
+                                                ⏳ Ends in {proMaxTimeLeft.d}d {String(proMaxTimeLeft.h).padStart(2, '0')}h {String(proMaxTimeLeft.m).padStart(2, '0')}m {String(proMaxTimeLeft.s).padStart(2, '0')}s
+                                            </span>
+                                        </div>
+
+                                        <div className="space-y-2">
+                                            <h2 className="text-3xl sm:text-5xl font-black tracking-tighter">
+                                                {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
+                                            </h2>
+                                            <p className="text-blue-100/85 text-sm sm:text-base font-medium leading-relaxed max-w-2xl">
+                                                {proMaxPlan.description}
+                                            </p>
+                                        </div>
+
+                                        <div className="grid sm:grid-cols-2 gap-3 pt-1">
+                                            {proMaxPlan.features.map((feature) => (
+                                                <div key={feature} className="flex items-center gap-2.5 text-xs font-bold text-white/90">
+                                                    <span className="w-5 h-5 rounded-full bg-amber-400/20 text-amber-300 flex items-center justify-center text-[10px] shrink-0">✓</span>
+                                                    <span>{feature}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="lg:col-span-5 bg-white/10 backdrop-blur-md border border-white/15 rounded-[2rem] p-6 sm:p-8 flex flex-col justify-between gap-6">
+                                        <div className="flex items-start justify-between gap-4">
+                                            <div>
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-amber-300">30 Days All-Access Pass</p>
+                                                <p className="text-xs font-bold text-blue-100/70 mt-1">Worth Rs {proMaxPlan.originalPrice?.toLocaleString()}+ in coin packs</p>
+                                            </div>
+                                            {proMaxPlan.originalPrice && (
+                                                <span className="px-3 py-1 rounded-full bg-green-400 text-slate-950 text-[10px] font-black uppercase tracking-widest shrink-0">
+                                                    SAVE {Math.round((1 - proMaxPlan.price / proMaxPlan.originalPrice) * 100)}%
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div>
+                                            {proMaxPlan.originalPrice && (
+                                                <p className="text-sm font-black line-through text-white/45">Rs {proMaxPlan.originalPrice.toLocaleString()}</p>
+                                            )}
+                                            <div className="flex items-baseline gap-2">
+                                                <span className="text-4xl sm:text-5xl font-black tracking-tighter text-white">Rs {proMaxPlan.price.toLocaleString()}</span>
+                                                <span className="text-xs font-black uppercase tracking-widest text-amber-200">/ 1 Month</span>
+                                            </div>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedPackage(proMaxPlan.id)}
+                                            className="w-full py-4 sm:py-5 bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 rounded-2xl font-black text-xs uppercase tracking-[0.2em] transition-all shadow-xl shadow-amber-400/20 active:scale-[0.98] cursor-pointer"
+                                        >
+                                            Unlock Pro Max — Rs {proMaxPlan.price.toLocaleString()} →
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
                         {coinPacks.map((pack) => (
                             <button
                                 key={pack.id}
@@ -321,6 +442,7 @@ export default function PricingPage() {
                                 </div>
                             </button>
                         ))}
+                        </div>
                     </div>
                 ) : (
                     <div className="max-w-2xl mx-auto bg-white border border-blue-100 p-5 sm:p-8 md:p-12 rounded-[2rem] sm:rounded-[3.5rem] space-y-6 sm:space-y-10 shadow-2xl shadow-blue-950/[0.03] animate-fade-in-up overflow-hidden">
@@ -347,7 +469,11 @@ export default function PricingPage() {
                             <div className="pt-5 sm:pt-6 border-t border-blue-100 space-y-3">
                                 <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
                                     <span className="text-[10px] font-black text-blue-950/40 uppercase tracking-[0.15em] shrink-0">Package</span>
-                                    <span className="text-sm font-black text-blue-950 text-right">{selectedPack?.coins} Coins — {selectedPack?.name}</span>
+                                    <span className="text-sm font-black text-blue-950 text-right">
+                                        {selectedPack?.id === proMaxPlan.id
+                                            ? proMaxPlan.packageLabel
+                                            : `${selectedPack?.coins} Coins — ${selectedPack?.name}`}
+                                    </span>
                                 </div>
                                 {promoData && (
                                     <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">

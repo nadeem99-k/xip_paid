@@ -7,8 +7,11 @@ import PaymentAccountsCard from '@/components/PaymentAccountsCard';
 import {
     DEFAULT_COIN_PACKS,
     DEFAULT_PAYMENT_METHODS,
+    DEFAULT_PRO_MAX_OFFER,
+    PRO_MAX_PLAN,
     mergeCoinPacksWithSettings,
-    mergePaymentMethodsWithSettings
+    mergePaymentMethodsWithSettings,
+    mergeProMaxWithSettings
 } from '@/lib/pricing';
 
 
@@ -99,6 +102,8 @@ function DashboardContent() {
     const [fsResult, setFsResult] = useState(null);
     const [isSwapping, setIsSwapping] = useState(false);
     const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
+    const [proMaxPlan, setProMaxPlan] = useState(PRO_MAX_PLAN);
+    const [proMaxOfferActive, setProMaxOfferActive] = useState(() => Date.now() < Date.parse(DEFAULT_PRO_MAX_OFFER.endsAt));
     const [paymentInfo, setPaymentInfo] = useState(DEFAULT_PAYMENT_METHODS);
     const [paymentMethod, setPaymentMethod] = useState('easypaisa');
 
@@ -108,6 +113,7 @@ function DashboardContent() {
     const [referralError, setReferralError] = useState('');
     // Derived user data
     const displayUser = authUser ? { ...authUser, ...user } : user;
+    const isProMax = Boolean(displayUser?.isProMax);
     const isFreeUser = !displayUser?.package || displayUser?.package === 'free' || displayUser?.package === 'trial';
 
     const handleCopy = (text, field) => {
@@ -171,7 +177,15 @@ function DashboardContent() {
             .then(data => {
                 if (data.success) {
                     const pr = data.settings.find(s => s.key === 'pricing');
-                    if (pr?.value) setCoinPacks(mergeCoinPacksWithSettings(pr.value));
+                    if (pr?.value) {
+                        setCoinPacks(mergeCoinPacksWithSettings(pr.value));
+                        setProMaxPlan(mergeProMaxWithSettings(pr.value));
+                    }
+                    const proMaxOffer = data.proMaxOffer || data.settings.find(s => s.key === 'pro_max_offer')?.value || DEFAULT_PRO_MAX_OFFER;
+                    const offset = data.serverTime ? Date.parse(data.serverTime) - Date.now() : 0;
+                    const validOffset = Number.isFinite(offset) ? offset : 0;
+                    const pmEndMs = proMaxOffer?.endsAt ? Date.parse(proMaxOffer.endsAt) : 0;
+                    setProMaxOfferActive(Boolean(proMaxOffer?.enabled !== false && Number.isFinite(pmEndMs) && pmEndMs > Date.now() + validOffset));
                     const pm = data.settings.find(s => s.key === 'payment_methods');
                     if (pm?.value) {
                         const merged = mergePaymentMethodsWithSettings(pm.value);
@@ -424,17 +438,22 @@ function DashboardContent() {
 
     const handlePaymentUpload = async (e) => {
         e.preventDefault();
-        const pack = coinPacks.find(p => p.id === selectedPackage);
+        const pack = selectedPackage === proMaxPlan.id
+            ? proMaxPlan
+            : coinPacks.find(p => p.id === selectedPackage);
         if (!paymentProof || !pack) return;
 
         const finalPrice = getDiscountedPrice(pack.price);
+        const packagePayload = pack.id === proMaxPlan.id
+            ? proMaxPlan.packageLabel
+            : `${pack.coins} Coins`;
 
         setIsUploading(true);
         const formData = new FormData();
         formData.append('proof', paymentProof);
         formData.append('amount', finalPrice);
         formData.append('method', paymentMethod);
-        formData.append('package', `${pack.coins} Coins`);
+        formData.append('package', packagePayload);
         if (promoData) {
             formData.append('promo_code', promoData.code);
         }
@@ -592,9 +611,9 @@ function DashboardContent() {
             return;
         }
 
-        // Check for sufficient coins
+        // Check for sufficient coins (Pro Max users have unlimited generations without coin deduction)
         const cost = selectedMode === 'nude' ? 6 : (selectedMode === 'enhance' ? 1 : 2);
-        if ((displayUser?.coins || 0) < cost) {
+        if (!isProMax && (displayUser?.coins || 0) < cost) {
             const modeLabel = selectedMode === 'nude'
                 ? 'Nude'
                 : (selectedMode === 'remover' ? 'Mask Eraser' : (selectedMode === 'enhance' ? 'HD Color & Clear' : 'Bikini'));
@@ -667,7 +686,7 @@ function DashboardContent() {
     const handleFaceSwap = async (e) => {
         if (e) e.preventDefault();
 
-        if ((displayUser?.coins || 0) < 2) {
+        if (!isProMax && (displayUser?.coins || 0) < 2) {
             alert(`Insufficient credits. Face Swap requires 2 coins. Redirecting to plans...`);
             router.push('/pricing');
             return;
@@ -731,7 +750,9 @@ function DashboardContent() {
         }
     };
 
-    const selectedPack = coinPacks.find(p => p.id === selectedPackage);
+    const selectedPack = selectedPackage === proMaxPlan.id
+        ? proMaxPlan
+        : coinPacks.find(p => p.id === selectedPackage);
     const finalPrice = selectedPack ? getDiscountedPrice(selectedPack.price) : 0;
 
     return (
@@ -875,8 +896,12 @@ function DashboardContent() {
                                         </button>
                                         <div className="flex flex-col items-end gap-1">
                                             <div className="flex items-center gap-5 bg-blue-50/50 p-2 pr-8 rounded-2xl border border-blue-100">
-                                                <div className="px-4 py-2 bg-yellow-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-yellow-500/20">🪙 {displayUser?.coins || 0} Coins</div>
-                                                <span className="text-xs font-black uppercase tracking-widest text-blue-950">{displayUser?.package || 'Starter'} Plan</span>
+                                                {isProMax ? (
+                                                    <div className="px-4 py-2 bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-amber-400/20">👑 Pro Max Unlimited</div>
+                                                ) : (
+                                                    <div className="px-4 py-2 bg-yellow-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-yellow-500/20">🪙 {displayUser?.coins || 0} Coins</div>
+                                                )}
+                                                <span className="text-xs font-black uppercase tracking-widest text-blue-950">{isProMax ? 'Pro Max (1 Month)' : `${displayUser?.package || 'Starter'} Plan`}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -959,40 +984,40 @@ function DashboardContent() {
                                                 <span className="text-2xl">👙</span>
                                                 <div className="text-center">
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Bikini Mode</p>
-                                                    <p className="text-[9px] font-bold text-blue-600">2 Coins</p>
+                                                    <p className="text-[9px] font-bold text-blue-600">{isProMax ? 'Unlimited' : '2 Coins'}</p>
                                                 </div>
                                             </button>
                                             <button
                                                 onClick={() => handleSelectMode('nude')}
-                                                disabled={(displayUser?.coins || 0) < 6}
-                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${(displayUser?.coins || 0) < 6 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'nude' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
+                                                disabled={!isProMax && (displayUser?.coins || 0) < 6}
+                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 6 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'nude' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
                                             >
                                                 <span className="text-2xl">🔞</span>
                                                 <div className="text-center">
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Nude Mode</p>
-                                                    <p className="text-[9px] font-bold text-blue-600">6 Coins</p>
+                                                    <p className="text-[9px] font-bold text-blue-600">{isProMax ? 'Unlimited' : '6 Coins'}</p>
                                                 </div>
                                             </button>
                                             <button
                                                 onClick={() => setSelectedMode('remover')}
-                                                disabled={(displayUser?.coins || 0) < 2}
-                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${(displayUser?.coins || 0) < 2 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'remover' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
+                                                disabled={!isProMax && (displayUser?.coins || 0) < 2}
+                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 2 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'remover' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
                                             >
                                                 <span className="text-2xl">🧼</span>
                                                 <div className="text-center">
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Mask Eraser</p>
-                                                    <p className="text-[8px] font-bold text-blue-600">Clean Face • 2 Coins</p>
+                                                    <p className="text-[8px] font-bold text-blue-600">{isProMax ? 'Clean Face • Unlimited' : 'Clean Face • 2 Coins'}</p>
                                                 </div>
                                             </button>
                                             <button
                                                 onClick={() => setSelectedMode('enhance')}
-                                                disabled={(displayUser?.coins || 0) < 1}
-                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${(displayUser?.coins || 0) < 1 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'enhance' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
+                                                disabled={!isProMax && (displayUser?.coins || 0) < 1}
+                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 1 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'enhance' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
                                             >
                                                 <span className="text-2xl">🌈</span>
                                                 <div className="text-center">
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">HD Color & Clear</p>
-                                                    <p className="text-[8px] font-bold text-blue-600">Sharp & Colorful • 1 Coin</p>
+                                                    <p className="text-[8px] font-bold text-blue-600">{isProMax ? 'Sharp & Colorful • Unlimited' : 'Sharp & Colorful • 1 Coin'}</p>
                                                 </div>
                                             </button>
                                         </div>
@@ -1810,7 +1835,45 @@ function DashboardContent() {
                             )}
 
                             {!selectedPackage ? (
-                                <div className="space-y-16">
+                                <div className="space-y-10">
+                                    {proMaxOfferActive && (
+                                        <div
+                                            onClick={() => setSelectedPackage(proMaxPlan.id)}
+                                            className="relative overflow-hidden rounded-[2.5rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-8 md:p-10 border border-amber-400/30 shadow-2xl cursor-pointer hover:-translate-y-1 transition-all"
+                                        >
+                                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                                                <div className="space-y-4 max-w-2xl">
+                                                    <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest">
+                                                        🔥 {proMaxPlan.badge}
+                                                    </span>
+                                                    <h2 className="text-3xl md:text-4xl font-black tracking-tighter">
+                                                        {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
+                                                    </h2>
+                                                    <p className="text-blue-100/80 text-xs sm:text-sm font-medium leading-relaxed">
+                                                        {proMaxPlan.description}
+                                                    </p>
+                                                    <div className="grid sm:grid-cols-2 gap-2 pt-1">
+                                                        {proMaxPlan.features.map((feature) => (
+                                                            <div key={feature} className="flex items-center gap-2 text-[11px] font-bold text-white/90">
+                                                                <span className="text-amber-300">✓</span>
+                                                                <span>{feature}</span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                                <div className="shrink-0 bg-white/10 border border-white/15 rounded-3xl p-6 space-y-4 min-w-[240px]">
+                                                    {proMaxPlan.originalPrice && (
+                                                        <p className="text-xs font-black line-through text-white/50">Rs {proMaxPlan.originalPrice.toLocaleString()}</p>
+                                                    )}
+                                                    <p className="text-3xl font-black tracking-tighter">Rs {proMaxPlan.price.toLocaleString()} <span className="text-xs text-amber-200 font-bold">/ 1 Month</span></p>
+                                                    <div className="py-3 px-5 rounded-xl bg-amber-400 text-slate-950 text-center text-[10px] font-black uppercase tracking-widest">
+                                                        Unlock Pro Max →
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 md:gap-8">
                                         {coinPacks.map((pack) => (
                                             <div

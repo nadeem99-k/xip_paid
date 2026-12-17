@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase as adminDb } from "@/lib/supabase";
 import { runDailyPushIfDue } from "@/lib/daily-push";
+import { DEFAULT_PRO_MAX_OFFER } from "@/lib/pricing";
 
 const DEFAULT_FLASH_SALE_CONFIG = {
     enabled: true,
@@ -22,23 +23,30 @@ export async function GET() {
                 success: true,
                 settings: [],
                 flashSale: DEFAULT_FLASH_SALE_CONFIG,
+                proMaxOffer: DEFAULT_PRO_MAX_OFFER,
                 serverTime,
             });
         }
 
         // Filter for public keys only for safety
-        const publicKeys = ['broadcast', 'pricing', 'payment_methods', 'flash_sale'];
+        const publicKeys = ['broadcast', 'pricing', 'payment_methods', 'flash_sale', 'pro_max_offer'];
         const publicSettings = settings.filter(s => publicKeys.includes(s.key));
         const flashSetting = publicSettings.find(s => s.key === 'flash_sale')?.value;
         const flashSale = {
             ...DEFAULT_FLASH_SALE_CONFIG,
             ...(flashSetting && typeof flashSetting === 'object' ? flashSetting : {}),
         };
+        const proMaxSetting = publicSettings.find(s => s.key === 'pro_max_offer')?.value;
+        const proMaxOffer = {
+            ...DEFAULT_PRO_MAX_OFFER,
+            ...(proMaxSetting && typeof proMaxSetting === 'object' ? proMaxSetting : {}),
+        };
 
         return NextResponse.json({
             success: true,
             settings: publicSettings,
             flashSale,
+            proMaxOffer,
             serverTime,
         });
     } catch (error) {

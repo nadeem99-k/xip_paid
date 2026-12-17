@@ -1,5 +1,7 @@
 import { supabase as adminDb } from '@/lib/supabase';
 import { sendPushToUser } from '@/lib/push';
+import { isProMaxPackageName } from '@/lib/pricing';
+import { activateUserProMax } from '@/lib/pro-max';
 
 /**
  * Processes an admin payment approval or rejection atomically/idempotently
@@ -50,36 +52,45 @@ export async function processPaymentDecision(paymentId, action) {
       };
     }
 
-    const updateData = { package: payment.package };
+    const isProMax = isProMaxPackageName(payment.package);
+    const updateData = { package: isProMax ? 'Pro Max' : payment.package };
     let coinsAdded = 0;
     let newBalance = null;
+    let proMaxExpiresAt = null;
 
-    if (payment.package && payment.package.toLowerCase().includes('coin')) {
-      const match = payment.package.match(/(\d+)/);
-      coinsAdded = match ? parseInt(match[0], 10) : 0;
+    if (isProMax) {
+      const activated = await activateUserProMax(payment.user_id, payment.id, 30);
+      proMaxExpiresAt = activated?.expiresAt || null;
+    } else {
+      if (payment.package && payment.package.toLowerCase().includes('coin')) {
+        const match = payment.package.match(/(\d+)/);
+        coinsAdded = match ? parseInt(match[0], 10) : 0;
 
-      if (coinsAdded > 0) {
-        const { data: targetUser } = await adminDb
-          .from('users')
-          .select('coins')
-          .eq('id', payment.user_id)
-          .single();
+        if (coinsAdded > 0) {
+          const { data: targetUser } = await adminDb
+            .from('users')
+            .select('coins')
+            .eq('id', payment.user_id)
+            .single();
 
-        newBalance = (targetUser?.coins || 0) + coinsAdded;
-        updateData.coins = newBalance;
+          newBalance = (targetUser?.coins || 0) + coinsAdded;
+          updateData.coins = newBalance;
+        }
       }
+
+      const { error: userUpdateError } = await adminDb
+        .from('users')
+        .update(updateData)
+        .eq('id', payment.user_id);
+
+      if (userUpdateError) throw userUpdateError;
     }
-
-    const { error: userUpdateError } = await adminDb
-      .from('users')
-      .update(updateData)
-      .eq('id', payment.user_id);
-
-    if (userUpdateError) throw userUpdateError;
 
     const pushResult = await sendPushToUser(payment.user_id, {
       title: '✅ Payment Approved!',
-      body: `Your ${payment.package || 'Coin Pack'} payment (PKR ${payment.amount}) has been approved. Credits are now in your account!`,
+      body: isProMax
+        ? `Your Pro Max (1 Month Unlimited) plan is now active for 30 days!`
+        : `Your ${payment.package || 'Coin Pack'} payment (PKR ${payment.amount}) has been approved. Credits are now in your account!`,
       url: '/dashboard',
       tag: `payment-${payment.id}`,
     });
@@ -91,8 +102,11 @@ export async function processPaymentDecision(paymentId, action) {
       payment: updatedPayment,
       coinsAdded,
       newBalance,
+      proMaxExpiresAt,
       push: pushResult,
-      message: 'Payment approved and package unlocked.',
+      message: isProMax
+        ? 'Payment approved and Pro Max (1 Month Unlimited) unlocked.'
+        : 'Payment approved and package unlocked.',
     };
   }
 

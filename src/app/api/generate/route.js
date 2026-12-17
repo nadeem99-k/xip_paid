@@ -5,6 +5,7 @@ import { supabase as adminDb } from "@/lib/supabase";
 import { sendGenerationAlert, sendGenerationResult, sendErrorAlert } from "@/lib/telegram";
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
 import { acquireSlot, releaseSlot } from "@/lib/concurrency";
+import { checkProMax24hLimit, getUserProMaxStatus } from "@/lib/pro-max";
 
 export const maxDuration = 300; // Allow 5 minutes for queuing and generation
 
@@ -40,7 +41,18 @@ export async function POST(req) {
         alertPrompt = typeof prompt === 'string' ? prompt : '';
         const cost = mode === 'nude' ? 6 : (mode === 'enhance' ? 1 : (mode === 'bikini' || mode === 'remover' ? 2 : 0));
 
-        if (user.coins < cost) {
+        const proMaxStatus = await getUserProMaxStatus(user);
+        const isProMax = Boolean(proMaxStatus?.active);
+
+        if (isProMax) {
+            const limitCheck = await checkProMax24hLimit(user.id);
+            if (!limitCheck.allowed) {
+                return NextResponse.json({
+                    retryable: false,
+                    error: "High-speed fair-use cooldown active right now. Please wait a little while before creating your next batch!"
+                }, { status: 429 });
+            }
+        } else if (user.coins < cost) {
             return NextResponse.json({ error: `Insufficient coins. ${mode} mode costs ${cost} coin${cost === 1 ? '' : 's'}.` }, { status: 403 });
         }
 
@@ -268,14 +280,16 @@ export async function POST(req) {
                 generationId = genData?.id;
             }
 
-            // Deduct coins
-            const { error: deductError } = await adminDb
-                .from("users")
-                .update({ coins: user.coins - cost })
-                .eq("id", user.id);
+            // Deduct coins (Pro Max users generate without coin deduction)
+            if (!isProMax && cost > 0) {
+                const { error: deductError } = await adminDb
+                    .from("users")
+                    .update({ coins: user.coins - cost })
+                    .eq("id", user.id);
 
-            if (deductError) {
-                console.error("Critical: Coin deduction failed:", deductError);
+                if (deductError) {
+                    console.error("Critical: Coin deduction failed:", deductError);
+                }
             }
             
             // 3. Update DAILY USAGE
@@ -303,7 +317,7 @@ export async function POST(req) {
             success: true,
             images: processedUrls,
             generationId,
-            remainingCoins: user.coins - cost
+            remainingCoins: isProMax ? user.coins : (user.coins - cost)
         });
 
     } catch (error) {

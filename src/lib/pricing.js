@@ -41,6 +41,36 @@ export const DEFAULT_COIN_PACKS = [
     },
 ];
 
+export const PRO_MAX_PLAN = {
+    id: 'pro_max',
+    name: 'Pro Max',
+    packageLabel: 'Pro Max (1 Month Unlimited)',
+    durationDays: 30,
+    coins: null,
+    price: 3999,
+    originalPrice: 7999,
+    icon: '👑',
+    badge: '3-DAY LIMITED OFFER',
+    headline: '1 Month Unlimited Images',
+    description:
+        'Stop counting coins and unlock 30 full days of unlimited AI photo creations! Generate across every studio mode — Face Swap, HD Color & Clear, Mask Eraser, and all Pro tools — with zero coin deductions, priority ultra-fast servers, and VIP access worth over Rs 8,000+.',
+    features: [
+        'Unlimited AI Images for 30 Full Days',
+        'Zero Coins Deducted Per Photo',
+        'All Studio Modes & Face Swap Unlocked',
+        'Priority Ultra-Fast Processing Servers',
+        'Save 50% — Limited 3-Day Launch Deal',
+    ],
+};
+
+export const DEFAULT_PRO_MAX_OFFER = {
+    enabled: true,
+    endsAt: '2026-12-20T23:59:59+05:00',
+};
+
+// Internal backend fair-use safeguard (not displayed on plan cards)
+export const PRO_MAX_24H_LIMIT = 20;
+
 export const DEFAULT_PRICING_CONFIG = Object.fromEntries(
     DEFAULT_COIN_PACKS.map((pack) => [
         pack.id,
@@ -54,6 +84,46 @@ export const DEFAULT_PAYMENT_METHODS = {
     account_name: 'Rashed Ali',
     support_number: ''
 };
+
+export function isProMaxPackageName(pkg) {
+    if (!pkg) return false;
+    const normalized = String(pkg).toLowerCase().trim();
+    return normalized === 'pro_max' || normalized.includes('pro max');
+}
+
+export function mergeProMaxWithSettings(pricingSetting) {
+    if (!pricingSetting || typeof pricingSetting !== 'object') {
+        return PRO_MAX_PLAN;
+    }
+    const override = pricingSetting.pro_max;
+    if (override == null) return PRO_MAX_PLAN;
+
+    let nextPrice = PRO_MAX_PLAN.price;
+    let nextOriginal = PRO_MAX_PLAN.originalPrice;
+
+    if (typeof override === 'number' && override > 0) {
+        nextPrice = override;
+    } else if (typeof override === 'object') {
+        const parsedPrice = Number(override.price);
+        if (Number.isFinite(parsedPrice) && parsedPrice > 0) {
+            nextPrice = parsedPrice;
+        }
+        if ('originalPrice' in override) {
+            const parsedOrig = Number(override.originalPrice);
+            nextOriginal = Number.isFinite(parsedOrig) && parsedOrig > nextPrice ? parsedOrig : null;
+        }
+    }
+
+    if (nextOriginal && nextOriginal <= nextPrice) {
+        nextOriginal = null;
+    }
+
+    return {
+        ...PRO_MAX_PLAN,
+        price: nextPrice,
+        originalPrice: nextOriginal,
+    };
+}
 
 /**
  * Merges admin-configured `system_settings.pricing` onto DEFAULT_COIN_PACKS.

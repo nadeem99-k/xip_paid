@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { supabase as adminDb } from "@/lib/supabase";
 import { sendAuthNotification, sendDuplicateAccountAlert } from "@/lib/telegram";
+import { getUserProMaxStatus } from "@/lib/pro-max";
 
 const ADMIN_EMAILS = ['nadeemalikalhoro310@gmail.com'];
 
@@ -145,7 +146,13 @@ export async function getAuthenticatedUser(ipAddress = null, options = {}) {
                 console.error("[Auth Helpers] Login telegram notification failed:", e);
             }
         }
-        return synced;
+        const proMaxStatus = await getUserProMaxStatus(synced);
+        return {
+            ...synced,
+            package: proMaxStatus.expired ? 'free' : synced.package,
+            isProMax: proMaxStatus.active,
+            proMaxExpiresAt: proMaxStatus.expiresAt || null,
+        };
     }
 
     if (!dbUser) {
@@ -252,7 +259,13 @@ export async function getAuthenticatedUser(ipAddress = null, options = {}) {
         }
     }
 
-    return dbUser;
+    const proMaxStatus = await getUserProMaxStatus(dbUser);
+    return {
+        ...dbUser,
+        package: proMaxStatus.expired ? 'free' : dbUser.package,
+        isProMax: proMaxStatus.active,
+        proMaxExpiresAt: proMaxStatus.expiresAt || null,
+    };
 }
 
 /**
