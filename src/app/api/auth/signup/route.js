@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { sendAuthNotification } from "@/lib/telegram";
 import bcrypt from "bcryptjs";
 
 export async function POST(req) {
@@ -40,7 +41,7 @@ export async function POST(req) {
 
         console.log(`[Signup API] Registering new user: ${email} with code: ${referralCode}`);
 
-        const { error: insertError } = await supabase
+        const { data: createdUser, error: insertError } = await supabase
             .from("users")
             .insert([
                 {
@@ -57,9 +58,17 @@ export async function POST(req) {
                     joined_whatsapp: false,
                     ip_address: ipAddress
                 }
-            ]);
+            ])
+            .select("id, email")
+            .single();
 
         if (insertError) throw insertError;
+
+        if (createdUser) {
+            await sendAuthNotification(createdUser, 'SIGNUP', ipAddress).catch((err) => {
+                console.warn("[Signup API] Telegram notification failed:", err?.message);
+            });
+        }
 
         // Process referral if code exists in cookies
         try {

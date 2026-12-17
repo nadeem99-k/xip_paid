@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 // The client you created from the Server-Side Auth instructions
 import { createClient } from '@/lib/supabase/server'
 import { getAuthenticatedUser, processReferral } from '@/lib/auth-helpers'
-import { sendAuthNotification } from '@/lib/telegram'
 import { cookies } from 'next/headers'
 
 export async function GET(request) {
@@ -13,23 +12,17 @@ export async function GET(request) {
 
     if (code) {
         const supabase = await createClient()
-        const { error } = await supabase.auth.exchangeCodeForSession(code)
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code)
         if (!error) {
             // Extract IP address
             const forwardedFor = request.headers.get('x-forwarded-for');
             const ip = forwardedFor ? forwardedFor.split(',')[0].trim() : request.ip || '127.0.0.1';
 
-            // Ensure user record exists in database (syncing coins, role, etc.)
-            const user = await getAuthenticatedUser(ip);
-
-            // Notify about Login/Signup
-            if (user) {
-                try {
-                    await sendAuthNotification(user, 'AUTH_SUCCESS', ip);
-                } catch (e) {
-                    console.error("Auth telegram notification failed:", e);
-                }
-            }
+            // Ensure user record exists in database (syncing coins, role, etc.) and send Telegram auth notification
+            const user = await getAuthenticatedUser(ip, {
+                knownAuthUser: data?.user || null,
+                notifyLogin: true,
+            });
 
             // Handle referral processing
             const referralCode = (await cookies()).get("referral_code")?.value;

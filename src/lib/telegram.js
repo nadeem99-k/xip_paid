@@ -171,13 +171,14 @@ export async function sendDuplicateAccountAlert({ userId, email, ipAddress, exis
  * Notifies the secondary bot about user auth events (Login/Signup)
  */
 export async function sendAuthNotification(user, type = 'LOGIN', ip = 'Unknown') {
+    const label = type === 'SIGNUP' || type === 'NEW_SIGNUP' ? 'NEW USER SIGNUP' : 'USER LOGIN';
     const message = `
-🔔 *USER ${type} ALERT* 🔔
+🔔 *${label}* 🔔
 
 👤 *User:* \`${user.email}\`
 🆔 *ID:* \`${user.id}\`
-🌐 *IP:* \`${ip}\`
-📅 *Time:* ${new Date().toLocaleString()}
+🌐 *IP:* \`${ip || 'Unknown'}\`
+📅 *Time:* ${new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })}
 `;
     return await sendTextToSecondaryBot(message);
 }

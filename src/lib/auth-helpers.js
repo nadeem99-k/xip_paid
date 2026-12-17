@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { supabase as adminDb } from "@/lib/supabase";
-import { sendDuplicateAccountAlert } from "@/lib/telegram";
+import { sendAuthNotification, sendDuplicateAccountAlert } from "@/lib/telegram";
 
 const ADMIN_EMAILS = ['nadeemalikalhoro310@gmail.com'];
 
@@ -82,11 +82,32 @@ async function syncUserFields(dbUser, targetTable, authUser, ipAddress) {
     return updatedUser || { ...dbUser, ...updates };
 }
 
-export async function getAuthenticatedUser(ipAddress = null) {
-    const supabase = await createClient();
-    const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+async function resolveClientIp(ipAddress) {
+    if (ipAddress && ipAddress !== 'unknown') return ipAddress;
+    try {
+        const { headers } = await import('next/headers');
+        const h = await headers();
+        const forwarded = h.get('x-forwarded-for');
+        const realIp = h.get('x-real-ip');
+        const parsed = forwarded ? forwarded.split(',')[0].trim() : realIp;
+        if (parsed) return parsed;
+    } catch {
+        // headers() unavailable outside request context
+    }
+    return ipAddress || null;
+}
 
-    if (authError || !authUser) return null;
+export async function getAuthenticatedUser(ipAddress = null, options = {}) {
+    const { knownAuthUser = null, notifyLogin = false } = options || {};
+    let authUser = knownAuthUser;
+    if (!authUser) {
+        const supabase = await createClient();
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError || !user) return null;
+        authUser = user;
+    }
+
+    const resolvedIp = await resolveClientIp(ipAddress);
 
     let targetTable = "users";
     let { data: dbUser, error } = await findUserByEmailOrId("users", authUser);
@@ -116,7 +137,15 @@ export async function getAuthenticatedUser(ipAddress = null) {
     }
 
     if (dbUser) {
-        return await syncUserFields(dbUser, targetTable, authUser, ipAddress);
+        const synced = await syncUserFields(dbUser, targetTable, authUser, resolvedIp);
+        if (notifyLogin) {
+            try {
+                await sendAuthNotification(synced, 'LOGIN', resolvedIp || 'Unknown');
+            } catch (e) {
+                console.error("[Auth Helpers] Login telegram notification failed:", e);
+            }
+        }
+        return synced;
     }
 
     if (!dbUser) {
@@ -127,15 +156,15 @@ export async function getAuthenticatedUser(ipAddress = null) {
         // ANTI-MULTI-ACCOUNT CHECK
         let isFlagged = false;
         let existingIpCount = 0;
-        if (ipAddress && ipAddress !== 'unknown') {
+        if (resolvedIp && resolvedIp !== 'unknown') {
             const { count } = await adminDb
                 .from("users")
                 .select('*', { count: 'exact', head: true })
-                .eq('ip_address', ipAddress);
+                .eq('ip_address', resolvedIp);
             
             existingIpCount = count || 0;
             if (existingIpCount >= 2) {
-                console.warn(`[Auth Helpers] IP ${ipAddress} has ${existingIpCount} accounts. Flagging new account as BANNED.`);
+                console.warn(`[Auth Helpers] IP ${resolvedIp} has ${existingIpCount} accounts. Flagging new account as BANNED.`);
                 isFlagged = true;
             }
         }
@@ -153,7 +182,7 @@ export async function getAuthenticatedUser(ipAddress = null) {
             referral_rewarded_count: 0,
             password: "", // Satistfy NOT NULL constraint if present
             joined_whatsapp: false,
-            ip_address: ipAddress
+            ip_address: resolvedIp
         };
 
         console.log("[Auth Helpers] Attempting to insert new user:", newUserData.email);
@@ -180,7 +209,7 @@ export async function getAuthenticatedUser(ipAddress = null) {
             // One last attempt: Check if user was created by a trigger/race condition (by email or id)
             const { data: checkAgain } = await findUserByEmailOrId("users", authUser);
             if (checkAgain) {
-                dbUser = await syncUserFields(checkAgain, "users", authUser, ipAddress);
+                dbUser = await syncUserFields(checkAgain, "users", authUser, resolvedIp);
             } else {
                 if (isAdminEmail(authUser.email)) return { ...authUser, role: 'admin', bypassDb: true };
                 return null;
@@ -188,11 +217,16 @@ export async function getAuthenticatedUser(ipAddress = null) {
         } else {
             console.log("[Auth Helpers] Successfully created user record for:", newUser.email);
             dbUser = newUser;
+            try {
+                await sendAuthNotification(newUser, 'SIGNUP', resolvedIp || 'Unknown');
+            } catch (e) {
+                console.error("[Auth Helpers] Signup telegram notification failed:", e);
+            }
             if (isFlagged) {
                 sendDuplicateAccountAlert({
                     userId: newUser.id,
                     email: newUser.email,
-                    ipAddress,
+                    ipAddress: resolvedIp,
                     existingCount: existingIpCount,
                 }).catch(() => {});
             }
