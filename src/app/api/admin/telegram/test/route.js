@@ -34,6 +34,7 @@ export async function POST(req) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: chatId, text: testText }),
+        signal: AbortSignal.timeout(5000),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.ok) {
@@ -55,7 +56,14 @@ export async function POST(req) {
     const proxyRes = await fetch(PROXY_API, { method: 'POST', body: formData });
     if (!proxyRes.ok) {
       const errText = await proxyRes.text().catch(() => 'Proxy request failed');
-      return NextResponse.json({ success: false, error: errText }, { status: 400 });
+      let errMsg = errText;
+      try {
+        const parsed = JSON.parse(errText);
+        if (parsed?.description) errMsg = parsed.description;
+      } catch {
+        // ignore
+      }
+      return NextResponse.json({ success: false, error: errMsg }, { status: 400 });
     }
 
     return NextResponse.json({ success: true, message: 'Test message sent to Telegram!' });
