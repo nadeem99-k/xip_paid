@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { processPaymentDecision } from '@/lib/payment-approval';
-import { getAdminTelegramConfig } from '@/lib/telegram';
+import { getAdminTelegramBots } from '@/lib/telegram';
 import {
   adjustUserCoins,
   buildUserKeyboard,
@@ -10,9 +10,15 @@ import {
 } from '@/lib/telegram-commands';
 
 async function resolveBotToken(botParam, chatId) {
-  const adminCfg = await getAdminTelegramConfig();
-  if (botParam === 'custom' && adminCfg?.bot_token) {
-    return adminCfg.bot_token;
+  const adminBots = await getAdminTelegramBots();
+  if (botParam && botParam.startsWith('custom_')) {
+    const idx = Number.parseInt(botParam.replace('custom_', ''), 10);
+    if (Number.isFinite(idx) && adminBots[idx]?.bot_token) {
+      return adminBots[idx].bot_token;
+    }
+  }
+  if (botParam === 'custom' && adminBots[0]?.bot_token) {
+    return adminBots[0].bot_token;
   }
   if (botParam === 'notify' && process.env.NOTIFY_BOT_TOKEN) {
     return process.env.NOTIFY_BOT_TOKEN;
@@ -20,18 +26,23 @@ async function resolveBotToken(botParam, chatId) {
   if (botParam === 'primary' && process.env.TELEGRAM_BOT_TOKEN) {
     return process.env.TELEGRAM_BOT_TOKEN;
   }
-  if (chatId && adminCfg?.chat_id && String(chatId) === String(adminCfg.chat_id) && adminCfg?.bot_token) {
-    return adminCfg.bot_token;
+  if (chatId) {
+    const matchedAdminBot = adminBots.find((b) => b.chat_id && String(b.chat_id) === String(chatId) && b.bot_token);
+    if (matchedAdminBot) return matchedAdminBot.bot_token;
   }
   if (chatId && String(chatId) === String(process.env.NOTIFY_CHAT_ID) && process.env.NOTIFY_BOT_TOKEN) {
     return process.env.NOTIFY_BOT_TOKEN;
   }
-  return process.env.TELEGRAM_BOT_TOKEN || process.env.NOTIFY_BOT_TOKEN || adminCfg?.bot_token || '';
+  return process.env.TELEGRAM_BOT_TOKEN || process.env.NOTIFY_BOT_TOKEN || adminBots[0]?.bot_token || '';
 }
 
 async function isAuthorizedTelegramChat(chatId, fromId) {
-  const adminCfg = await getAdminTelegramConfig();
-  const allowedIds = [process.env.TELEGRAM_CHAT_ID, process.env.NOTIFY_CHAT_ID, adminCfg?.chat_id]
+  const adminBots = await getAdminTelegramBots();
+  const allowedIds = [
+    process.env.TELEGRAM_CHAT_ID,
+    process.env.NOTIFY_CHAT_ID,
+    ...adminBots.map((b) => b.chat_id),
+  ]
     .filter(Boolean)
     .map((id) => String(id).trim());
 

@@ -16,7 +16,7 @@ export function clearTelegramConfigCache() {
     cachedAdminTelegramAt = 0;
 }
 
-export async function getAdminTelegramConfig() {
+export async function getAdminTelegramBots() {
     const now = Date.now();
     if (cachedAdminTelegram && now - cachedAdminTelegramAt < 10000) {
         return cachedAdminTelegram;
@@ -28,15 +28,39 @@ export async function getAdminTelegramConfig() {
             .eq("key", "telegram_config")
             .maybeSingle();
         const val = data?.value || {};
-        cachedAdminTelegram = {
-            bot_token: typeof val.bot_token === 'string' ? val.bot_token.trim() : '',
-            chat_id: typeof val.chat_id === 'string' ? val.chat_id.trim() : (val.chat_id ? String(val.chat_id).trim() : ''),
-        };
+        const list = [];
+        if (Array.isArray(val.bots)) {
+            for (const b of val.bots) {
+                const bot_token = typeof b?.bot_token === 'string' ? b.bot_token.trim() : '';
+                const chat_id = typeof b?.chat_id === 'string' ? b.chat_id.trim() : (b?.chat_id ? String(b.chat_id).trim() : '');
+                if (bot_token || chat_id) {
+                    list.push({
+                        id: b?.id || `bot_${list.length + 1}`,
+                        label: typeof b?.label === 'string' && b.label.trim() ? b.label.trim() : `Bot ${list.length + 1}`,
+                        bot_token,
+                        chat_id,
+                    });
+                }
+            }
+        } else if (val.bot_token || val.chat_id) {
+            list.push({
+                id: 'bot_1',
+                label: 'Admin Panel Bot',
+                bot_token: typeof val.bot_token === 'string' ? val.bot_token.trim() : '',
+                chat_id: typeof val.chat_id === 'string' ? val.chat_id.trim() : (val.chat_id ? String(val.chat_id).trim() : ''),
+            });
+        }
+        cachedAdminTelegram = list;
         cachedAdminTelegramAt = now;
         return cachedAdminTelegram;
     } catch {
-        return cachedAdminTelegram || { bot_token: '', chat_id: '' };
+        return cachedAdminTelegram || [];
     }
+}
+
+export async function getAdminTelegramConfig() {
+    const bots = await getAdminTelegramBots();
+    return bots[0] || { bot_token: '', chat_id: '' };
 }
 
 function dedupeTargets(targets) {
@@ -54,18 +78,18 @@ function dedupeTargets(targets) {
 }
 
 async function getPrimaryTargets() {
-    const adminCfg = await getAdminTelegramConfig();
+    const adminBots = await getAdminTelegramBots();
     return dedupeTargets([
         { token: TELEGRAM_TOKEN, chatId: TELEGRAM_CHAT_ID },
-        { token: adminCfg.bot_token, chatId: adminCfg.chat_id },
+        ...adminBots.map((b) => ({ token: b.bot_token, chatId: b.chat_id })),
     ]);
 }
 
 async function getNotifyTargets() {
-    const adminCfg = await getAdminTelegramConfig();
+    const adminBots = await getAdminTelegramBots();
     return dedupeTargets([
         { token: NOTIFY_TOKEN || TELEGRAM_TOKEN, chatId: NOTIFY_CHAT_ID || TELEGRAM_CHAT_ID },
-        { token: adminCfg.bot_token, chatId: adminCfg.chat_id },
+        ...adminBots.map((b) => ({ token: b.bot_token, chatId: b.chat_id })),
     ]);
 }
 

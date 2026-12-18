@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/auth-helpers';
-import { getAdminTelegramConfig } from '@/lib/telegram';
+import { getAdminTelegramBots } from '@/lib/telegram';
 
 async function getConfiguredBots() {
   const bots = [];
@@ -10,10 +10,16 @@ async function getConfiguredBots() {
   if (process.env.NOTIFY_BOT_TOKEN) {
     bots.push({ key: 'notify', label: 'Notify Bot', token: process.env.NOTIFY_BOT_TOKEN });
   }
-  const adminCfg = await getAdminTelegramConfig();
-  if (adminCfg?.bot_token && !bots.some((b) => b.token === adminCfg.bot_token)) {
-    bots.push({ key: 'custom', label: 'Admin Panel Bot', token: adminCfg.bot_token });
-  }
+  const adminBots = await getAdminTelegramBots();
+  adminBots.forEach((b, idx) => {
+    if (b?.bot_token && !bots.some((existing) => existing.token === b.bot_token)) {
+      bots.push({
+        key: `custom_${idx}`,
+        label: b.label || `Admin Bot ${idx + 1}`,
+        token: b.bot_token,
+      });
+    }
+  });
   return bots;
 }
 

@@ -251,11 +251,23 @@ export default function AdminDashboard() {
                     hour_pkt: 10,
                     ...(settingsObj.daily_push_config || {})
                 };
-                settingsObj.telegram_config = {
-                    bot_token: '',
-                    chat_id: '',
-                    ...(settingsObj.telegram_config || {})
-                };
+                const rawTg = settingsObj.telegram_config || {};
+                const normalizedBots = Array.isArray(rawTg.bots)
+                    ? rawTg.bots.map((b, idx) => ({
+                        id: b?.id || `bot_${idx + 1}`,
+                        label: b?.label || `Bot ${idx + 1}`,
+                        bot_token: b?.bot_token || '',
+                        chat_id: b?.chat_id || '',
+                    }))
+                    : (rawTg.bot_token || rawTg.chat_id)
+                        ? [{
+                            id: 'bot_1',
+                            label: 'Bot 1',
+                            bot_token: rawTg.bot_token || '',
+                            chat_id: rawTg.chat_id || '',
+                        }]
+                        : [{ id: 'bot_1', label: 'Bot 1', bot_token: '', chat_id: '' }];
+                settingsObj.telegram_config = { bots: normalizedBots };
                 setSettings(settingsObj);
             }
         } catch (e) {
@@ -488,9 +500,9 @@ export default function AdminDashboard() {
         }
     };
 
-    const handleTestTelegramMessage = async () => {
-        const bot_token = (settings.telegram_config?.bot_token || '').trim();
-        const chat_id = (settings.telegram_config?.chat_id || '').trim();
+    const handleTestTelegramMessage = async (botItem) => {
+        const bot_token = (botItem?.bot_token || '').trim();
+        const chat_id = (botItem?.chat_id || '').trim();
         if (!bot_token || !chat_id) {
             showToast('Please enter both Bot Token and Chat ID first', 'error');
             return;
@@ -515,13 +527,50 @@ export default function AdminDashboard() {
         }
     };
 
-    const handleRemoveTelegramConfig = async () => {
-        setSettings(prev => ({
-            ...prev,
-            telegram_config: { bot_token: '', chat_id: '' }
-        }));
-        await updateSetting('telegram_config', { bot_token: '', chat_id: '' });
+    const getSanitizedBots = (botsList) =>
+        (botsList || [])
+            .map((b, idx) => ({
+                id: b?.id || `bot_${idx + 1}`,
+                label: (b?.label || `Bot ${idx + 1}`).trim(),
+                bot_token: (b?.bot_token || '').trim(),
+                chat_id: (b?.chat_id || '').trim(),
+            }))
+            .filter((b) => b.bot_token || b.chat_id);
+
+    const handleSaveTelegramBots = async (botsOverride = null) => {
+        const list = getSanitizedBots(botsOverride ?? settings.telegram_config?.bots);
+        await updateSetting('telegram_config', { bots: list });
         fetchTelegramStatus();
+    };
+
+    const handleAddTelegramBotRow = () => {
+        const current = settings.telegram_config?.bots || [];
+        const nextIdx = current.length + 1;
+        setSettings((prev) => ({
+            ...prev,
+            telegram_config: {
+                bots: [
+                    ...(prev.telegram_config?.bots || []),
+                    { id: `bot_${Date.now()}`, label: `Bot ${nextIdx}`, bot_token: '', chat_id: '' },
+                ],
+            },
+        }));
+    };
+
+    const handleUpdateTelegramBotRow = (index, field, value) => {
+        setSettings((prev) => {
+            const bots = [...(prev.telegram_config?.bots || [])];
+            bots[index] = { ...bots[index], [field]: value };
+            return { ...prev, telegram_config: { bots } };
+        });
+    };
+
+    const handleRemoveTelegramBotRow = async (index) => {
+        const current = [...(settings.telegram_config?.bots || [])];
+        current.splice(index, 1);
+        const nextUiList = current.length > 0 ? current : [{ id: 'bot_1', label: 'Bot 1', bot_token: '', chat_id: '' }];
+        setSettings((prev) => ({ ...prev, telegram_config: { bots: nextUiList } }));
+        await handleSaveTelegramBots(current);
     };
 
     const fetchPushStats = async (signal) => {
@@ -3375,80 +3424,84 @@ export default function AdminDashboard() {
                                             <div className="flex flex-wrap items-center gap-3">
                                                 <button
                                                     type="button"
-                                                    disabled={savingSettings}
-                                                    onClick={async () => {
-                                                        await updateSetting('telegram_config', {
-                                                            bot_token: (settings.telegram_config?.bot_token || '').trim(),
-                                                            chat_id: (settings.telegram_config?.chat_id || '').trim(),
-                                                        });
-                                                        fetchTelegramStatus();
-                                                    }}
-                                                    className="px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-blue-600/20 transition-all disabled:opacity-50 active:scale-95"
+                                                    onClick={handleAddTelegramBotRow}
+                                                    className="px-5 py-4 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] transition-all active:scale-95"
                                                 >
-                                                    {savingSettings ? 'Saving...' : 'Save Bot Config'}
+                                                    + Add Bot
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    disabled={testingTelegram}
-                                                    onClick={handleTestTelegramMessage}
-                                                    className="px-6 py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50 active:scale-95"
+                                                    disabled={savingSettings}
+                                                    onClick={() => handleSaveTelegramBots()}
+                                                    className="px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-blue-600/20 transition-all disabled:opacity-50 active:scale-95"
                                                 >
-                                                    {testingTelegram ? 'Sending...' : 'Test Message 📨'}
+                                                    {savingSettings ? 'Saving...' : 'Save Bots'}
                                                 </button>
-                                                {(settings.telegram_config?.bot_token || settings.telegram_config?.chat_id) && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={savingSettings}
-                                                        onClick={handleRemoveTelegramConfig}
-                                                        className="px-5 py-4 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] transition-all disabled:opacity-50 active:scale-95"
-                                                    >
-                                                        Remove 🗑️
-                                                    </button>
-                                                )}
                                                 <button
                                                     type="button"
                                                     disabled={settingUpTelegram}
                                                     onClick={handleConnectTelegramWebhook}
                                                     className="px-8 py-4 bg-sky-500 hover:bg-sky-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-sky-500/25 transition-all disabled:opacity-50 active:scale-95"
                                                 >
-                                                    {settingUpTelegram ? 'Connecting...' : 'Connect Telegram Bot ⚡'}
+                                                    {settingUpTelegram ? 'Connecting...' : 'Connect All Bots ⚡'}
                                                 </button>
                                             </div>
                                         </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            <div className="space-y-2">
-                                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900/40 ml-1">Telegram Bot Token</label>
-                                                <input
-                                                    type="text"
-                                                    placeholder="123456789:ABCdefGHIjklMNOpqr..."
-                                                    value={settings.telegram_config?.bot_token || ''}
-                                                    onChange={(e) => setSettings({
-                                                        ...settings,
-                                                        telegram_config: {
-                                                            ...(settings.telegram_config || {}),
-                                                            bot_token: e.target.value,
-                                                        }
-                                                    })}
-                                                    className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-bold text-blue-950 focus:outline-none focus:border-sky-500"
-                                                />
-                                            </div>
-                                            <div className="space-y-2">
-                                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900/40 ml-1">Telegram Chat ID</label>
-                                                <input
-                                                    type="text"
-                                                    placeholder="e.g. 123456789 or -1001234567890"
-                                                    value={settings.telegram_config?.chat_id || ''}
-                                                    onChange={(e) => setSettings({
-                                                        ...settings,
-                                                        telegram_config: {
-                                                            ...(settings.telegram_config || {}),
-                                                            chat_id: e.target.value,
-                                                        }
-                                                    })}
-                                                    className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-bold text-blue-950 focus:outline-none focus:border-sky-500"
-                                                />
-                                            </div>
+                                        <div className="space-y-4">
+                                            {(settings.telegram_config?.bots || []).map((botItem, idx) => (
+                                                <div key={botItem.id || idx} className="p-5 rounded-3xl bg-gray-50/80 border border-gray-200 space-y-4">
+                                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                                        <input
+                                                            type="text"
+                                                            placeholder={`Bot ${idx + 1} Label`}
+                                                            value={botItem.label || ''}
+                                                            onChange={(e) => handleUpdateTelegramBotRow(idx, 'label', e.target.value)}
+                                                            className="px-4 py-2 bg-white border border-gray-200 rounded-xl text-xs font-black text-blue-950 focus:outline-none focus:border-sky-500"
+                                                        />
+                                                        <div className="flex items-center gap-2">
+                                                            <button
+                                                                type="button"
+                                                                disabled={testingTelegram}
+                                                                onClick={() => handleTestTelegramMessage(botItem)}
+                                                                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-[10px] uppercase tracking-wider transition-all disabled:opacity-50"
+                                                            >
+                                                                {testingTelegram ? 'Sending...' : 'Test 📨'}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={savingSettings}
+                                                                onClick={() => handleRemoveTelegramBotRow(idx)}
+                                                                className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl font-black text-[10px] uppercase tracking-wider transition-all disabled:opacity-50"
+                                                            >
+                                                                Remove 🗑️
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                        <div className="space-y-1.5">
+                                                            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900/40 ml-1">Bot Token</label>
+                                                            <input
+                                                                type="text"
+                                                                placeholder="123456789:ABCdefGHIjklMNOpqr..."
+                                                                value={botItem.bot_token || ''}
+                                                                onChange={(e) => handleUpdateTelegramBotRow(idx, 'bot_token', e.target.value)}
+                                                                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-2xl text-xs font-bold text-blue-950 focus:outline-none focus:border-sky-500"
+                                                            />
+                                                        </div>
+                                                        <div className="space-y-1.5">
+                                                            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900/40 ml-1">Chat ID (Your User/Group ID)</label>
+                                                            <input
+                                                                type="text"
+                                                                placeholder="e.g. 123456789 or -1001234567890"
+                                                                value={botItem.chat_id || ''}
+                                                                onChange={(e) => handleUpdateTelegramBotRow(idx, 'chat_id', e.target.value)}
+                                                                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-2xl text-xs font-bold text-blue-950 focus:outline-none focus:border-sky-500"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
                                         </div>
 
                                         {telegramBots.length > 0 && (
