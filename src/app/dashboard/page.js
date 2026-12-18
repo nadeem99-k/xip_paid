@@ -42,12 +42,9 @@ function DashboardContent() {
     const [user, setUser] = useState(null);
     const [userPayments, setUserPayments] = useState([]);
     const [isLoadingPayments, setIsLoadingPayments] = useState(false);
-    const [selectedMode, setSelectedMode] = useState('enhance');
+    const [selectedMode, setSelectedMode] = useState('bikini');
+    const [faceSwapTool, setFaceSwapTool] = useState('faceswap');
     const handleSelectMode = (mode) => {
-        if (mode === 'faceswap') {
-            setActiveTab('faceswap');
-            return;
-        }
         setSelectedMode(mode);
     };
     const [provider, setProvider] = useState('agnes');
@@ -575,15 +572,16 @@ function DashboardContent() {
         }
     };
 
-    const handleGenerate = async (e) => {
+    const handleGenerate = async (e, modeOverride = null) => {
         if (e) e.preventDefault();
+        const activeMode = modeOverride || selectedMode;
 
         // Check for sufficient coins (Pro Max users have unlimited generations without coin deduction)
-        const cost = selectedMode === 'enhance' ? 1 : 2;
+        const cost = activeMode === 'nude' ? 6 : (activeMode === 'enhance' ? 1 : 2);
         if (!isProMax && (displayUser?.coins || 0) < cost) {
-            const modeLabel = selectedMode === 'remover'
-                ? 'Mask Eraser'
-                : (selectedMode === 'enhance' ? 'HD Color & Clear' : 'Bikini');
+            const modeLabel = activeMode === 'nude'
+                ? 'Nude'
+                : (activeMode === 'remover' ? 'Mask Eraser' : (activeMode === 'enhance' ? 'HD Color & Clear' : 'Bikini'));
             alert(`Insufficient credits. ${modeLabel} mode requires ${cost} coin${cost === 1 ? '' : 's'}. Redirecting to plans...`);
             router.push('/pricing');
             return;
@@ -604,7 +602,7 @@ function DashboardContent() {
         const formData = new FormData();
         formData.append("prompt", prompt);
         formData.append("image", preparedImage);
-        formData.append("mode", selectedMode);
+        formData.append("mode", activeMode);
         formData.append("provider", provider);
         formData.append("model", selectedModel);
 
@@ -627,7 +625,7 @@ function DashboardContent() {
                     id: data.generationId || Date.now(),
                     image_url: data.images[0],
                     prompt: prompt || "Visual transformation",
-                    mode: selectedMode,
+                    mode: activeMode,
                     provider: provider,
                     model: selectedModel,
                     timestamp: new Date().toISOString()
@@ -945,38 +943,6 @@ function DashboardContent() {
                                         <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">{provider === 'agnes' ? '3' : '2'}. Select Style</label>
                                         <div className="grid grid-cols-2 gap-4">
                                             <button
-                                                onClick={() => handleSelectMode('remover')}
-                                                disabled={!isProMax && (displayUser?.coins || 0) < 2}
-                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 2 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'remover' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
-                                            >
-                                                <span className="text-2xl">🧼</span>
-                                                <div className="text-center">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Mask Eraser</p>
-                                                    <p className="text-[8px] font-bold text-blue-600">{isProMax ? 'Clean Face • Unlimited' : 'Clean Face • 2 Coins'}</p>
-                                                </div>
-                                            </button>
-                                            <button
-                                                onClick={() => handleSelectMode('enhance')}
-                                                disabled={!isProMax && (displayUser?.coins || 0) < 1}
-                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 1 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'enhance' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
-                                            >
-                                                <span className="text-2xl">🌈</span>
-                                                <div className="text-center">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">HD Color &amp; Clear</p>
-                                                    <p className="text-[8px] font-bold text-blue-600">{isProMax ? 'Sharp & Colorful • Unlimited' : 'Sharp & Colorful • 1 Coin'}</p>
-                                                </div>
-                                            </button>
-                                            <button
-                                                onClick={() => handleSelectMode('faceswap')}
-                                                className="p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 border-blue-50 bg-white hover:border-blue-200"
-                                            >
-                                                <span className="text-2xl">🔄</span>
-                                                <div className="text-center">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Face Swap</p>
-                                                    <p className="text-[8px] font-bold text-blue-600">{isProMax ? '1:1 Match • Unlimited' : '1:1 Match • 2 Coins'}</p>
-                                                </div>
-                                            </button>
-                                            <button
                                                 onClick={() => handleSelectMode('bikini')}
                                                 disabled={!isProMax && (displayUser?.coins || 0) < 2}
                                                 className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 2 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'bikini' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
@@ -985,6 +951,17 @@ function DashboardContent() {
                                                 <div className="text-center">
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Bikini Mode</p>
                                                     <p className="text-[9px] font-bold text-blue-600">{isProMax ? 'Unlimited' : '2 Coins'}</p>
+                                                </div>
+                                            </button>
+                                            <button
+                                                onClick={() => handleSelectMode('nude')}
+                                                disabled={!isProMax && (displayUser?.coins || 0) < 6}
+                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 6 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'nude' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
+                                            >
+                                                <span className="text-2xl">🔥</span>
+                                                <div className="text-center">
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Nude Mode</p>
+                                                    <p className="text-[9px] font-bold text-blue-600">{isProMax ? 'Unlimited' : '6 Coins'}</p>
                                                 </div>
                                             </button>
                                         </div>
@@ -1206,14 +1183,50 @@ function DashboardContent() {
                             </div >
                         </div>
                     ) : activeTab === 'faceswap' ? (
-                        <div className="space-y-16">
-                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-10 pb-12 border-b border-blue-50">
+                        <div className="space-y-12">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-8 border-b border-blue-50">
                                 <div className="space-y-2">
-                                    <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-blue-950">Face <span className="text-blue-600">Swap</span></h1>
-                                    <p className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.3em]">Perfect 1:1 Identity Transfer</p>
+                                    <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-blue-950">
+                                        {faceSwapTool === 'faceswap' ? 'Face ' : faceSwapTool === 'remover' ? 'Mask ' : 'HD Color & '}
+                                        <span className="text-blue-600">
+                                            {faceSwapTool === 'faceswap' ? 'Swap' : faceSwapTool === 'remover' ? 'Eraser' : 'Clear'}
+                                        </span>
+                                    </h1>
+                                    <p className="text-[10px] font-black text-blue-900/30 uppercase tracking-[0.3em]">
+                                        {faceSwapTool === 'faceswap'
+                                            ? 'Perfect 1:1 Identity Transfer'
+                                            : faceSwapTool === 'remover'
+                                                ? 'Clean Face & Mask Removal'
+                                                : 'Sharp Ultra-HD Photo Enhancer'}
+                                    </p>
+                                </div>
+                                <div className="grid grid-cols-3 gap-2 p-1.5 bg-blue-50/70 rounded-2xl border border-blue-100">
+                                    <button
+                                        type="button"
+                                        onClick={() => { setFaceSwapTool('faceswap'); setGenError(''); }}
+                                        className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${faceSwapTool === 'faceswap' ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20' : 'text-blue-950/60 hover:text-blue-950'}`}
+                                    >
+                                        🔄 Face Swap
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => { setFaceSwapTool('remover'); setGenError(''); }}
+                                        className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${faceSwapTool === 'remover' ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20' : 'text-blue-950/60 hover:text-blue-950'}`}
+                                    >
+                                        🧼 Mask Eraser
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => { setFaceSwapTool('enhance'); setGenError(''); }}
+                                        className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${faceSwapTool === 'enhance' ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20' : 'text-blue-950/60 hover:text-blue-950'}`}
+                                    >
+                                        🌈 Enhancer
+                                    </button>
                                 </div>
                             </div>
-                            
+
+                            {faceSwapTool === 'faceswap' ? (
+                            <>
                             {/* How it works */}
                             <div className="p-8 glass rounded-[3rem] border-blue-100 flex flex-col md:flex-row gap-8 items-center bg-blue-50/30 shadow-sm">
                                 <div className="flex-1 space-y-4">
@@ -1404,6 +1417,116 @@ function DashboardContent() {
                                     </div>
                                 </div>
                             </div>
+                            </>
+                            ) : (
+                            <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+                                <div className="lg:col-span-7 space-y-8">
+                                    <div className="space-y-6">
+                                        <div className="flex items-center justify-between ml-1">
+                                            <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30">
+                                                1. Upload Your Photo ({faceSwapTool === 'enhance' ? (isProMax ? 'Unlimited' : '1 Coin') : (isProMax ? 'Unlimited' : '2 Coins')})
+                                            </label>
+                                            {previewUrl && <button onClick={() => setInputImage(null)} className="text-[9px] font-black text-red-500 uppercase tracking-widest hover:opacity-70 transition-colors">Reset</button>}
+                                        </div>
+                                        <div className={`relative group aspect-[3/4] rounded-[3rem] border-2 border-dashed transition-all duration-500 cursor-pointer overflow-hidden ${previewUrl ? 'border-blue-200 bg-blue-50/30' : 'border-blue-100 hover:border-blue-300 hover:bg-blue-50/50'}`}>
+                                            {previewUrl ? (
+                                                <img src={previewUrl} className="w-full h-full object-cover animate-fade-in" alt="Source" />
+                                            ) : (
+                                                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-12 space-y-6">
+                                                    <div className="w-20 h-20 bg-blue-50 rounded-[2rem] flex items-center justify-center text-4xl group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-500 text-blue-600">
+                                                        {faceSwapTool === 'remover' ? '🧼' : '🌈'}
+                                                    </div>
+                                                    <div className="space-y-2">
+                                                        <p className="text-xs font-black uppercase tracking-[0.2em] text-blue-950">Tap to Select Photo</p>
+                                                        <p className="text-[10px] text-blue-900/30 font-bold uppercase tracking-widest leading-relaxed">
+                                                            {faceSwapTool === 'remover' ? 'Upload a photo with a mask or sticker to clean.' : 'Upload a blurry or dull photo to enhance in HD.'}
+                                                        </p>
+                                                    </div>
+                                                    <input
+                                                        type="file"
+                                                        onChange={(e) => {
+                                                            if (!isProMax && (displayUser?.coins || 0) === 0) {
+                                                                alert("You have 0 coins. Redirecting to plans to recharge...");
+                                                                router.push('/pricing');
+                                                                return;
+                                                            }
+                                                            setInputImage(e.target.files[0]);
+                                                        }}
+                                                        className="absolute inset-0 opacity-0 cursor-pointer"
+                                                        accept="image/*"
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-3 text-left">
+                                        <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">2. Optional Note</label>
+                                        <input
+                                            type="text"
+                                            value={prompt}
+                                            onChange={(e) => setPrompt(e.target.value)}
+                                            maxLength={200}
+                                            placeholder={faceSwapTool === 'remover' ? 'Optional note (e.g. natural skin tone)' : 'Optional note (e.g. crisp outdoor lighting)'}
+                                            className="w-full px-6 py-4 bg-white border-2 border-blue-50 rounded-2xl text-xs font-bold text-blue-950 focus:outline-none focus:border-blue-600"
+                                        />
+                                    </div>
+
+                                    <button
+                                        onClick={() => handleGenerate(null, faceSwapTool)}
+                                        disabled={isGenerating || !inputImage}
+                                        className="group relative w-full h-20 bg-blue-600 text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.4em] hover:bg-blue-700 transition-all active:scale-[0.98] disabled:opacity-30 overflow-hidden shadow-2xl shadow-blue-600/10"
+                                    >
+                                        <span className="relative z-10">
+                                            {isGenerating
+                                                ? `Processing (${elapsedSeconds}s)...`
+                                                : faceSwapTool === 'remover'
+                                                    ? 'Remove Mask Now'
+                                                    : 'Enhance Photo Now'}
+                                        </span>
+                                    </button>
+
+                                    {genError && (
+                                        <div className="p-4 rounded-2xl bg-red-50 border border-red-100 text-red-600 text-xs font-bold text-center leading-relaxed">
+                                            {genError}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="lg:col-span-5 space-y-6">
+                                    <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">3. Your Final Photo</label>
+                                    <div className="aspect-[3/4] glass rounded-[3rem] border-blue-100 flex items-center justify-center relative overflow-hidden group shadow-2xl shadow-blue-900/[0.03]">
+                                        {isGenerating ? (
+                                            <div className="text-center space-y-8 z-10 px-12">
+                                                <div className="relative w-32 h-32 mx-auto">
+                                                    <div className="absolute inset-0 border-4 border-blue-50 rounded-full"></div>
+                                                    <div className="absolute inset-0 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                                                    <div className="absolute inset-0 flex items-center justify-center font-black text-2xl text-blue-600">{elapsedSeconds}s</div>
+                                                </div>
+                                                <p className="text-xs font-black uppercase tracking-[0.4em] text-blue-600 animate-pulse">Generating</p>
+                                            </div>
+                                        ) : generatedImages.length > 0 ? (
+                                            <>
+                                                <img src={generatedImages[0]} className="w-full h-full object-cover animate-fade-in" alt="Result" />
+                                                <div className="absolute inset-x-12 bottom-12 flex gap-4">
+                                                    <button
+                                                        onClick={() => handleDownload(generatedImages[0])}
+                                                        className="flex-1 py-2.5 bg-blue-600 text-white rounded-3xl font-black text-xs flex items-center justify-center uppercase tracking-widest hover:scale-105 transition-all shadow-2xl shadow-blue-600/20"
+                                                    >
+                                                        Download
+                                                    </button>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <div className="text-center p-12 space-y-4 opacity-40">
+                                                <div className="text-5xl">{faceSwapTool === 'remover' ? '🧼' : '🌈'}</div>
+                                                <p className="text-xs font-black uppercase tracking-[0.3em] text-blue-950">Awaiting Photo</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                            )}
                         </div>
                     ) : activeTab === 'history' ? (
                         <div className="space-y-12">
