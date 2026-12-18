@@ -348,38 +348,6 @@ export default function Home() {
               <div className="text-[10px] font-bold text-blue-500 uppercase tracking-widest mt-1.5">Private History</div>
             </div>
           </div>
-
-          {proMaxOfferActive && (
-            <Link
-              href="/pricing"
-              className="mt-8 block rounded-[2.25rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-7 sm:p-10 border border-amber-400/30 shadow-2xl hover:-translate-y-1 transition-all duration-300"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest">
-                    🔥 {proMaxPlan.badge}
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
-                  </h3>
-                  <p className="text-blue-100/80 text-sm font-medium leading-relaxed">
-                    {proMaxPlan.description}
-                  </p>
-                </div>
-                <div className="shrink-0 flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-4">
-                  <div className="lg:text-right">
-                    {proMaxPlan.originalPrice && (
-                      <span className="text-xs line-through text-white/45 font-bold block">Rs {proMaxPlan.originalPrice.toLocaleString()}</span>
-                    )}
-                    <p className="text-3xl font-black tracking-tight">Rs {proMaxPlan.price.toLocaleString()} <span className="text-xs text-amber-200">/ 1 Month</span></p>
-                  </div>
-                  <span className="px-6 py-3.5 bg-amber-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-widest shadow-lg">
-                    Get Pro Max →
-                  </span>
-                </div>
-              </div>
-            </Link>
-          )}
         </Reveal>
       </section>
 
@@ -397,38 +365,6 @@ export default function Home() {
               Tap any mode below to see how it works before opening the studio.
             </p>
           </div>
-
-          {proMaxOfferActive && (
-            <Link
-              href="/pricing"
-              className="mt-8 block rounded-[2.25rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-7 sm:p-10 border border-amber-400/30 shadow-2xl hover:-translate-y-1 transition-all duration-300"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest">
-                    🔥 {proMaxPlan.badge}
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
-                  </h3>
-                  <p className="text-blue-100/80 text-sm font-medium leading-relaxed">
-                    {proMaxPlan.description}
-                  </p>
-                </div>
-                <div className="shrink-0 flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-4">
-                  <div className="lg:text-right">
-                    {proMaxPlan.originalPrice && (
-                      <span className="text-xs line-through text-white/45 font-bold block">Rs {proMaxPlan.originalPrice.toLocaleString()}</span>
-                    )}
-                    <p className="text-3xl font-black tracking-tight">Rs {proMaxPlan.price.toLocaleString()} <span className="text-xs text-amber-200">/ 1 Month</span></p>
-                  </div>
-                  <span className="px-6 py-3.5 bg-amber-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-widest shadow-lg">
-                    Get Pro Max →
-                  </span>
-                </div>
-              </div>
-            </Link>
-          )}
         </Reveal>
 
         <Reveal delay={100}>
@@ -517,38 +453,6 @@ export default function Home() {
               </div>
             </div>
           </div>
-
-          {proMaxOfferActive && (
-            <Link
-              href="/pricing"
-              className="mt-8 block rounded-[2.25rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-7 sm:p-10 border border-amber-400/30 shadow-2xl hover:-translate-y-1 transition-all duration-300"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest">
-                    🔥 {proMaxPlan.badge}
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
-                  </h3>
-                  <p className="text-blue-100/80 text-sm font-medium leading-relaxed">
-                    {proMaxPlan.description}
-                  </p>
-                </div>
-                <div className="shrink-0 flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-4">
-                  <div className="lg:text-right">
-                    {proMaxPlan.originalPrice && (
-                      <span className="text-xs line-through text-white/45 font-bold block">Rs {proMaxPlan.originalPrice.toLocaleString()}</span>
-                    )}
-                    <p className="text-3xl font-black tracking-tight">Rs {proMaxPlan.price.toLocaleString()} <span className="text-xs text-amber-200">/ 1 Month</span></p>
-                  </div>
-                  <span className="px-6 py-3.5 bg-amber-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-widest shadow-lg">
-                    Get Pro Max →
-                  </span>
-                </div>
-              </div>
-            </Link>
-          )}
         </Reveal>
       </section>
 
@@ -631,38 +535,6 @@ export default function Home() {
               </div>
             </div>
           </div>
-
-          {proMaxOfferActive && (
-            <Link
-              href="/pricing"
-              className="mt-8 block rounded-[2.25rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-7 sm:p-10 border border-amber-400/30 shadow-2xl hover:-translate-y-1 transition-all duration-300"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest">
-                    🔥 {proMaxPlan.badge}
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
-                  </h3>
-                  <p className="text-blue-100/80 text-sm font-medium leading-relaxed">
-                    {proMaxPlan.description}
-                  </p>
-                </div>
-                <div className="shrink-0 flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-4">
-                  <div className="lg:text-right">
-                    {proMaxPlan.originalPrice && (
-                      <span className="text-xs line-through text-white/45 font-bold block">Rs {proMaxPlan.originalPrice.toLocaleString()}</span>
-                    )}
-                    <p className="text-3xl font-black tracking-tight">Rs {proMaxPlan.price.toLocaleString()} <span className="text-xs text-amber-200">/ 1 Month</span></p>
-                  </div>
-                  <span className="px-6 py-3.5 bg-amber-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-widest shadow-lg">
-                    Get Pro Max →
-                  </span>
-                </div>
-              </div>
-            </Link>
-          )}
         </Reveal>
       </section>
 
@@ -856,38 +728,6 @@ export default function Home() {
               );
             })}
           </div>
-
-          {proMaxOfferActive && (
-            <Link
-              href="/pricing"
-              className="mt-8 block rounded-[2.25rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-7 sm:p-10 border border-amber-400/30 shadow-2xl hover:-translate-y-1 transition-all duration-300"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest">
-                    🔥 {proMaxPlan.badge}
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
-                  </h3>
-                  <p className="text-blue-100/80 text-sm font-medium leading-relaxed">
-                    {proMaxPlan.description}
-                  </p>
-                </div>
-                <div className="shrink-0 flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-4">
-                  <div className="lg:text-right">
-                    {proMaxPlan.originalPrice && (
-                      <span className="text-xs line-through text-white/45 font-bold block">Rs {proMaxPlan.originalPrice.toLocaleString()}</span>
-                    )}
-                    <p className="text-3xl font-black tracking-tight">Rs {proMaxPlan.price.toLocaleString()} <span className="text-xs text-amber-200">/ 1 Month</span></p>
-                  </div>
-                  <span className="px-6 py-3.5 bg-amber-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-widest shadow-lg">
-                    Get Pro Max →
-                  </span>
-                </div>
-              </div>
-            </Link>
-          )}
         </Reveal>
       </section>
 
@@ -940,38 +780,6 @@ export default function Home() {
               );
             })}
           </div>
-
-          {proMaxOfferActive && (
-            <Link
-              href="/pricing"
-              className="mt-8 block rounded-[2.25rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-7 sm:p-10 border border-amber-400/30 shadow-2xl hover:-translate-y-1 transition-all duration-300"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest">
-                    🔥 {proMaxPlan.badge}
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
-                  </h3>
-                  <p className="text-blue-100/80 text-sm font-medium leading-relaxed">
-                    {proMaxPlan.description}
-                  </p>
-                </div>
-                <div className="shrink-0 flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-4">
-                  <div className="lg:text-right">
-                    {proMaxPlan.originalPrice && (
-                      <span className="text-xs line-through text-white/45 font-bold block">Rs {proMaxPlan.originalPrice.toLocaleString()}</span>
-                    )}
-                    <p className="text-3xl font-black tracking-tight">Rs {proMaxPlan.price.toLocaleString()} <span className="text-xs text-amber-200">/ 1 Month</span></p>
-                  </div>
-                  <span className="px-6 py-3.5 bg-amber-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-widest shadow-lg">
-                    Get Pro Max →
-                  </span>
-                </div>
-              </div>
-            </Link>
-          )}
         </Reveal>
       </section>
 
@@ -1006,38 +814,6 @@ export default function Home() {
               </div>
             </div>
           </div>
-
-          {proMaxOfferActive && (
-            <Link
-              href="/pricing"
-              className="mt-8 block rounded-[2.25rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white p-7 sm:p-10 border border-amber-400/30 shadow-2xl hover:-translate-y-1 transition-all duration-300"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <span className="inline-block px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-widest">
-                    🔥 {proMaxPlan.badge}
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {proMaxPlan.icon} {proMaxPlan.name} — <span className="text-amber-300">{proMaxPlan.headline}</span>
-                  </h3>
-                  <p className="text-blue-100/80 text-sm font-medium leading-relaxed">
-                    {proMaxPlan.description}
-                  </p>
-                </div>
-                <div className="shrink-0 flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-4">
-                  <div className="lg:text-right">
-                    {proMaxPlan.originalPrice && (
-                      <span className="text-xs line-through text-white/45 font-bold block">Rs {proMaxPlan.originalPrice.toLocaleString()}</span>
-                    )}
-                    <p className="text-3xl font-black tracking-tight">Rs {proMaxPlan.price.toLocaleString()} <span className="text-xs text-amber-200">/ 1 Month</span></p>
-                  </div>
-                  <span className="px-6 py-3.5 bg-amber-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-widest shadow-lg">
-                    Get Pro Max →
-                  </span>
-                </div>
-              </div>
-            </Link>
-          )}
         </Reveal>
       </section>
     </div>
