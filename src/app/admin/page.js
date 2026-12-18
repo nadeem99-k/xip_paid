@@ -250,6 +250,11 @@ export default function AdminDashboard() {
                     hour_pkt: 10,
                     ...(settingsObj.daily_push_config || {})
                 };
+                settingsObj.telegram_config = {
+                    bot_token: '',
+                    chat_id: '',
+                    ...(settingsObj.telegram_config || {})
+                };
                 setSettings(settingsObj);
             }
         } catch (e) {
@@ -3330,14 +3335,65 @@ export default function AdminDashboard() {
                                                     <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em]">Approve or reject payments directly inside Telegram</p>
                                                 </div>
                                             </div>
-                                            <button
-                                                type="button"
-                                                disabled={settingUpTelegram}
-                                                onClick={handleConnectTelegramWebhook}
-                                                className="px-8 py-4 bg-sky-500 hover:bg-sky-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-sky-500/25 transition-all disabled:opacity-50 active:scale-95"
-                                            >
-                                                {settingUpTelegram ? 'Connecting...' : 'Connect Telegram Bot ⚡'}
-                                            </button>
+                                            <div className="flex flex-wrap items-center gap-3">
+                                                <button
+                                                    type="button"
+                                                    disabled={savingSettings}
+                                                    onClick={async () => {
+                                                        await updateSetting('telegram_config', {
+                                                            bot_token: (settings.telegram_config?.bot_token || '').trim(),
+                                                            chat_id: (settings.telegram_config?.chat_id || '').trim(),
+                                                        });
+                                                        fetchTelegramStatus();
+                                                    }}
+                                                    className="px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-blue-600/20 transition-all disabled:opacity-50 active:scale-95"
+                                                >
+                                                    {savingSettings ? 'Saving...' : 'Save Bot Config'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={settingUpTelegram}
+                                                    onClick={handleConnectTelegramWebhook}
+                                                    className="px-8 py-4 bg-sky-500 hover:bg-sky-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-sky-500/25 transition-all disabled:opacity-50 active:scale-95"
+                                                >
+                                                    {settingUpTelegram ? 'Connecting...' : 'Connect Telegram Bot ⚡'}
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900/40 ml-1">Telegram Bot Token</label>
+                                                <input
+                                                    type="text"
+                                                    placeholder="123456789:ABCdefGHIjklMNOpqr..."
+                                                    value={settings.telegram_config?.bot_token || ''}
+                                                    onChange={(e) => setSettings({
+                                                        ...settings,
+                                                        telegram_config: {
+                                                            ...(settings.telegram_config || {}),
+                                                            bot_token: e.target.value,
+                                                        }
+                                                    })}
+                                                    className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-bold text-blue-950 focus:outline-none focus:border-sky-500"
+                                                />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900/40 ml-1">Telegram Chat ID</label>
+                                                <input
+                                                    type="text"
+                                                    placeholder="e.g. 123456789 or -1001234567890"
+                                                    value={settings.telegram_config?.chat_id || ''}
+                                                    onChange={(e) => setSettings({
+                                                        ...settings,
+                                                        telegram_config: {
+                                                            ...(settings.telegram_config || {}),
+                                                            chat_id: e.target.value,
+                                                        }
+                                                    })}
+                                                    className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-bold text-blue-950 focus:outline-none focus:border-sky-500"
+                                                />
+                                            </div>
                                         </div>
 
                                         {telegramBots.length > 0 && (

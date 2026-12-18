@@ -143,7 +143,8 @@ export default function Home() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const ref = params.get('ref');
+    const rawRef = params.get('ref');
+    const ref = rawRef ? rawRef.trim().toUpperCase() : '';
     if (ref) {
       document.cookie = `referral_code=${ref}; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax`;
     }
@@ -606,9 +607,9 @@ export default function Home() {
               <div className="absolute -inset-4 bg-blue-100/50 rounded-[3rem] blur-2xl -z-10" />
               <div className="glass p-2.5 md:p-3 rounded-[2.5rem] md:rounded-[3rem] border-white shadow-2xl relative overflow-hidden group">
                 <img
-                  src="/images/showcase.webp"
+                  src="/images/bikini-showcase.jpg"
                   width={960}
-                  height={1200}
+                  height={1280}
                   loading="lazy"
                   className="w-full rounded-[2rem] md:rounded-[2.5rem] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                   alt="XIP AI Studio Showcase"

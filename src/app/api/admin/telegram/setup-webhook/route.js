@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/auth-helpers';
+import { getAdminTelegramConfig } from '@/lib/telegram';
 
-function getConfiguredBots() {
+async function getConfiguredBots() {
   const bots = [];
   if (process.env.TELEGRAM_BOT_TOKEN) {
     bots.push({ key: 'primary', label: 'Primary Bot', token: process.env.TELEGRAM_BOT_TOKEN });
   }
   if (process.env.NOTIFY_BOT_TOKEN) {
     bots.push({ key: 'notify', label: 'Notify Bot', token: process.env.NOTIFY_BOT_TOKEN });
+  }
+  const adminCfg = await getAdminTelegramConfig();
+  if (adminCfg?.bot_token && !bots.some((b) => b.token === adminCfg.bot_token)) {
+    bots.push({ key: 'custom', label: 'Admin Panel Bot', token: adminCfg.bot_token });
   }
   return bots;
 }
@@ -32,7 +37,7 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    const bots = getConfiguredBots();
+    const bots = await getConfiguredBots();
     const statuses = await Promise.all(
       bots.map(async (bot) => {
         try {
@@ -84,7 +89,7 @@ export async function POST(req) {
       );
     }
 
-    const bots = getConfiguredBots();
+    const bots = await getConfiguredBots();
     if (bots.length === 0) {
       return NextResponse.json(
         { success: false, error: 'No Telegram bot tokens configured.' },

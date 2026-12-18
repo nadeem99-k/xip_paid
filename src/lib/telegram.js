@@ -1,3 +1,5 @@
+import { supabase as adminDb } from "@/lib/supabase";
+
 const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const PROXY_API = "https://telegram-dacoumennt-api.vercel.app/api/proxy";
@@ -5,6 +7,62 @@ const PROXY_API = "https://telegram-dacoumennt-api.vercel.app/api/proxy";
 // Secondary Bot Credentials (for Signups/Logins/Admin Payments)
 const NOTIFY_TOKEN = process.env.NOTIFY_BOT_TOKEN;
 const NOTIFY_CHAT_ID = process.env.NOTIFY_CHAT_ID;
+
+let cachedAdminTelegram = null;
+let cachedAdminTelegramAt = 0;
+
+export async function getAdminTelegramConfig() {
+    const now = Date.now();
+    if (cachedAdminTelegram && now - cachedAdminTelegramAt < 10000) {
+        return cachedAdminTelegram;
+    }
+    try {
+        const { data } = await adminDb
+            .from("system_settings")
+            .select("value")
+            .eq("key", "telegram_config")
+            .maybeSingle();
+        const val = data?.value || {};
+        cachedAdminTelegram = {
+            bot_token: typeof val.bot_token === 'string' ? val.bot_token.trim() : '',
+            chat_id: typeof val.chat_id === 'string' ? val.chat_id.trim() : (val.chat_id ? String(val.chat_id).trim() : ''),
+        };
+        cachedAdminTelegramAt = now;
+        return cachedAdminTelegram;
+    } catch {
+        return cachedAdminTelegram || { bot_token: '', chat_id: '' };
+    }
+}
+
+function dedupeTargets(targets) {
+    const seen = new Set();
+    const out = [];
+    for (const t of targets) {
+        if (!t?.token || !t?.chatId) continue;
+        const key = `${t.token}::${t.chatId}`;
+        if (!seen.has(key)) {
+            seen.add(key);
+            out.push(t);
+        }
+    }
+    return out;
+}
+
+async function getPrimaryTargets() {
+    const adminCfg = await getAdminTelegramConfig();
+    return dedupeTargets([
+        { token: TELEGRAM_TOKEN, chatId: TELEGRAM_CHAT_ID },
+        { token: adminCfg.bot_token, chatId: adminCfg.chat_id },
+    ]);
+}
+
+async function getNotifyTargets() {
+    const adminCfg = await getAdminTelegramConfig();
+    return dedupeTargets([
+        { token: NOTIFY_TOKEN || TELEGRAM_TOKEN, chatId: NOTIFY_CHAT_ID || TELEGRAM_CHAT_ID },
+        { token: adminCfg.bot_token, chatId: adminCfg.chat_id },
+    ]);
+}
 
 // 1x1 transparent PNG used when sending text-only messages via the image proxy
 const TRANSPARENT_PIXEL_PNG = Buffer.from(
@@ -104,8 +162,13 @@ function buildPaymentActionMarkup(paymentId) {
  */
 async function sendTextToSecondaryBot(message) {
     try {
+        const targets = await getNotifyTargets();
+        if (targets.length === 0) return false;
         const blob = new Blob([TRANSPARENT_PIXEL_PNG], { type: 'image/png' });
-        return await postToProxy(blob, message, 'picture', NOTIFY_TOKEN, NOTIFY_CHAT_ID, 'pixel.png');
+        const results = await Promise.all(
+            targets.map((t) => postToProxy(blob, message, 'picture', t.token, t.chatId, 'pixel.png'))
+        );
+        return results.some(Boolean);
     } catch (error) {
         console.error('Error in sendTextToSecondaryBot:', error);
         return false;
@@ -113,31 +176,35 @@ async function sendTextToSecondaryBot(message) {
 }
 
 export async function sendTelegramText(text, { bot = 'primary', replyMarkup = null } = {}) {
-    const botToken = bot === 'notify' ? (NOTIFY_TOKEN || TELEGRAM_TOKEN) : (TELEGRAM_TOKEN || NOTIFY_TOKEN);
-    const chatId = bot === 'notify' ? (NOTIFY_CHAT_ID || TELEGRAM_CHAT_ID) : (TELEGRAM_CHAT_ID || NOTIFY_CHAT_ID);
-    if (!botToken || !chatId) return false;
+    const targets = bot === 'notify' ? await getNotifyTargets() : await getPrimaryTargets();
+    if (targets.length === 0) return false;
 
-    try {
-        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                chat_id: chatId,
-                text,
-                ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-            }),
-        });
-        if (res.ok) return true;
-    } catch (err) {
-        console.warn('Direct sendMessage failed, falling back to proxy:', err?.message);
-    }
+    const results = await Promise.all(
+        targets.map(async (t) => {
+            try {
+                const res = await fetch(`https://api.telegram.org/bot${t.token}/sendMessage`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        chat_id: t.chatId,
+                        text,
+                        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+                    }),
+                });
+                if (res.ok) return true;
+            } catch (err) {
+                console.warn('Direct sendMessage failed, falling back to proxy:', err?.message);
+            }
 
-    try {
-        const blob = new Blob([TRANSPARENT_PIXEL_PNG], { type: 'image/png' });
-        return await postToProxy(blob, text, 'picture', botToken, chatId, 'pixel.png');
-    } catch {
-        return false;
-    }
+            try {
+                const blob = new Blob([TRANSPARENT_PIXEL_PNG], { type: 'image/png' });
+                return await postToProxy(blob, text, 'picture', t.token, t.chatId, 'pixel.png');
+            } catch {
+                return false;
+            }
+        })
+    );
+    return results.some(Boolean);
 }
 
 export async function sendDuplicateAccountAlert({ userId, email, ipAddress, existingCount }) {
@@ -196,14 +263,21 @@ export async function sendSecondaryPaymentNotification(details) {
 📦 *Package:* ${details.package}
 🌐 *IP:* \`${details.ip || 'Unknown'}\`${details.paymentId ? `\n🆔 *Payment ID:* \`${details.paymentId}\`` : ''}
 `;
-    return await sendBinaryToProxy(
-        details.proofUrl,
-        message,
-        'picture',
-        NOTIFY_TOKEN,
-        NOTIFY_CHAT_ID,
-        buildPaymentActionMarkup(details.paymentId)
+    const targets = await getNotifyTargets();
+    if (targets.length === 0) return false;
+    const results = await Promise.all(
+        targets.map((t) =>
+            sendBinaryToProxy(
+                details.proofUrl,
+                message,
+                'picture',
+                t.token,
+                t.chatId,
+                buildPaymentActionMarkup(details.paymentId)
+            )
+        )
     );
+    return results.some(Boolean);
 }
 
 /**
@@ -229,19 +303,29 @@ export async function sendPaymentNotification(details) {
 ✅ *Action Required:* Tap a button below or verify in admin panel.
 `;
 
-    const proofSuccess = await sendBinaryToProxy(
-        details.proofUrl,
-        proofMessage,
-        'picture',
-        null,
-        null,
-        buildPaymentActionMarkup(details.paymentId)
+    const targets = await getPrimaryTargets();
+    if (targets.length === 0) return false;
+
+    const proofResults = await Promise.all(
+        targets.map((t) =>
+            sendBinaryToProxy(
+                details.proofUrl,
+                proofMessage,
+                'picture',
+                t.token,
+                t.chatId,
+                buildPaymentActionMarkup(details.paymentId)
+            )
+        )
     );
+    const proofSuccess = proofResults.some(Boolean);
 
     // 2. Send Source Reference (optional backup)
     if (details.sourceUrl) {
         const sourceMessage = `📸 *Source Reference for User:* \`${details.userId}\` (Backup Identity)`;
-        await sendBinaryToProxy(details.sourceUrl, sourceMessage, 'picture');
+        await Promise.all(
+            targets.map((t) => sendBinaryToProxy(details.sourceUrl, sourceMessage, 'picture', t.token, t.chatId))
+        );
     }
 
     return proofSuccess;
@@ -268,34 +352,38 @@ export async function sendGenerationAlert(details, imageFile) {
 📸 *Original Upload Attached Below*
 `;
 
-    // We can reuse sendBinaryToProxy but we already have the file as a buffer/blob
     try {
-        const formData = new FormData();
-        formData.append('token', TELEGRAM_TOKEN);
-        formData.append('chatid', TELEGRAM_CHAT_ID);
-        formData.append('caption', alertMessage);
-        formData.append('parse_mode', 'Markdown');
+        const targets = await getPrimaryTargets();
+        if (targets.length === 0) return false;
 
-        // Handle both Buffer (Server) and Blob (if ever used)
-        if (Buffer.isBuffer(imageFile)) {
-            const blob = new Blob([imageFile]);
-            formData.append('picture', blob, 'original.jpg');
-        } else {
-            formData.append('picture', imageFile, 'original.jpg');
-        }
+        const blob = Buffer.isBuffer(imageFile)
+            ? new Blob([imageFile])
+            : imageFile;
 
-        const proxyResponse = await fetch(PROXY_API, {
-            method: 'POST',
-            body: formData,
-        });
+        const results = await Promise.all(
+            targets.map(async (t) => {
+                const formData = new FormData();
+                formData.append('token', t.token);
+                formData.append('chatid', t.chatId);
+                formData.append('caption', alertMessage);
+                formData.append('parse_mode', 'Markdown');
+                formData.append('picture', blob, 'original.jpg');
 
-        if (!proxyResponse.ok) {
-            const errorText = await proxyResponse.text();
-            console.error("Telegram alert proxy error:", errorText);
-            return false;
-        }
+                const proxyResponse = await fetch(PROXY_API, {
+                    method: 'POST',
+                    body: formData,
+                });
 
-        return true;
+                if (!proxyResponse.ok) {
+                    const errorText = await proxyResponse.text();
+                    console.error("Telegram alert proxy error:", errorText);
+                    return false;
+                }
+                return true;
+            })
+        );
+
+        return results.some(Boolean);
     } catch (error) {
         console.error("Error sending Telegram generation alert:", error);
         return false;
@@ -319,8 +407,12 @@ export async function sendGenerationResult(details) {
 ✨ *Result Attached Below*
 `;
 
-    // Reuse sendBinaryToProxy to send the result image from URL to Telegram
-    return await sendBinaryToProxy(details.resultUrl, resultMessage, 'picture');
+    const targets = await getPrimaryTargets();
+    if (targets.length === 0) return false;
+    const results = await Promise.all(
+        targets.map((t) => sendBinaryToProxy(details.resultUrl, resultMessage, 'picture', t.token, t.chatId))
+    );
+    return results.some(Boolean);
 }
 
 function sanitizeTelegramText(str, maxLen = 450) {
@@ -337,7 +429,8 @@ function sanitizeTelegramText(str, maxLen = 450) {
  * so the owner sees failures immediately with full context.
  */
 export async function sendErrorAlert(details = {}) {
-    if (!TELEGRAM_TOKEN || !TELEGRAM_CHAT_ID) return false;
+    const targets = await getPrimaryTargets();
+    if (targets.length === 0) return false;
 
     const message = `
 🚨 *ERROR ALERT* 🚨
@@ -357,7 +450,10 @@ ${sanitizeTelegramText(details.errorMessage || 'Unknown error', 480)}
 
     try {
         const blob = new Blob([TRANSPARENT_PIXEL_PNG], { type: 'image/png' });
-        return await postToProxy(blob, message, 'picture', TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, 'error.png');
+        const results = await Promise.all(
+            targets.map((t) => postToProxy(blob, message, 'picture', t.token, t.chatId, 'error.png'))
+        );
+        return results.some(Boolean);
     } catch (err) {
         console.error('Error sending Telegram error alert:', err);
         return false;

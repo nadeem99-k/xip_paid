@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { processPaymentDecision } from '@/lib/payment-approval';
+import { getAdminTelegramConfig } from '@/lib/telegram';
 import {
   adjustUserCoins,
   buildUserKeyboard,
@@ -8,21 +9,29 @@ import {
   setUserStatus,
 } from '@/lib/telegram-commands';
 
-function resolveBotToken(botParam, chatId) {
+async function resolveBotToken(botParam, chatId) {
+  const adminCfg = await getAdminTelegramConfig();
+  if (botParam === 'custom' && adminCfg?.bot_token) {
+    return adminCfg.bot_token;
+  }
   if (botParam === 'notify' && process.env.NOTIFY_BOT_TOKEN) {
     return process.env.NOTIFY_BOT_TOKEN;
   }
   if (botParam === 'primary' && process.env.TELEGRAM_BOT_TOKEN) {
     return process.env.TELEGRAM_BOT_TOKEN;
   }
+  if (chatId && adminCfg?.chat_id && String(chatId) === String(adminCfg.chat_id) && adminCfg?.bot_token) {
+    return adminCfg.bot_token;
+  }
   if (chatId && String(chatId) === String(process.env.NOTIFY_CHAT_ID) && process.env.NOTIFY_BOT_TOKEN) {
     return process.env.NOTIFY_BOT_TOKEN;
   }
-  return process.env.TELEGRAM_BOT_TOKEN || process.env.NOTIFY_BOT_TOKEN || '';
+  return process.env.TELEGRAM_BOT_TOKEN || process.env.NOTIFY_BOT_TOKEN || adminCfg?.bot_token || '';
 }
 
-function isAuthorizedTelegramChat(chatId, fromId) {
-  const allowedIds = [process.env.TELEGRAM_CHAT_ID, process.env.NOTIFY_CHAT_ID]
+async function isAuthorizedTelegramChat(chatId, fromId) {
+  const adminCfg = await getAdminTelegramConfig();
+  const allowedIds = [process.env.TELEGRAM_CHAT_ID, process.env.NOTIFY_CHAT_ID, adminCfg?.chat_id]
     .filter(Boolean)
     .map((id) => String(id).trim());
 
@@ -52,9 +61,9 @@ async function handleCallbackQuery(callbackQuery, botParam) {
   const chatId = callbackQuery.message?.chat?.id;
   const fromId = callbackQuery.from?.id;
   const messageId = callbackQuery.message?.message_id;
-  const botToken = resolveBotToken(botParam, chatId);
+  const botToken = await resolveBotToken(botParam, chatId);
 
-  if (!isAuthorizedTelegramChat(chatId, fromId)) {
+  if (!(await isAuthorizedTelegramChat(chatId, fromId))) {
     await callTelegramApi(botToken, 'answerCallbackQuery', {
       callback_query_id: callbackQuery.id,
       text: 'Unauthorized chat.',
@@ -195,9 +204,9 @@ async function handleIncomingMessage(message, botParam) {
   const text = message?.text || '';
 
   if (!text.startsWith('/')) return;
-  if (!isAuthorizedTelegramChat(chatId, fromId)) return;
+  if (!(await isAuthorizedTelegramChat(chatId, fromId))) return;
 
-  const botToken = resolveBotToken(botParam, chatId);
+  const botToken = await resolveBotToken(botParam, chatId);
   const reply = await handleTelegramCommand(text);
   if (!reply?.text) return;
 

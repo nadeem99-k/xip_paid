@@ -25,11 +25,13 @@ export async function GET() {
             status: r.package === 'banned' ? 'blocked' : 'verified'
         }));
 
+        const verifiedCount = maskedReferrals.filter(r => r.status === 'verified').length;
+
         return NextResponse.json({
             success: true,
             referrals: maskedReferrals,
-            referralCount: user.referral_count || 0,
-            rewardedCount: user.referral_rewarded_count || 0
+            referralCount: Math.max(user.referral_count || 0, maskedReferrals.length),
+            rewardedCount: Math.max(user.referral_rewarded_count || 0, verifiedCount)
         });
     } catch (error) {
         console.error("User referrals fetch error:", error);

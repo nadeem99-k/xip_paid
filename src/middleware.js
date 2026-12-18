@@ -6,7 +6,8 @@ export async function middleware(request) {
     const response = await updateSession(request);
 
     // Capture referral code from URL and store in cookie
-    const referralCode = request.nextUrl.searchParams.get("ref");
+    const rawReferralCode = request.nextUrl.searchParams.get("ref");
+    const referralCode = rawReferralCode ? rawReferralCode.trim().toUpperCase() : "";
     if (referralCode) {
         // Set cookie for 7 days
         response.cookies.set("referral_code", referralCode, {

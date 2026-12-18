@@ -43,40 +43,12 @@ function DashboardContent() {
     const [userPayments, setUserPayments] = useState([]);
     const [isLoadingPayments, setIsLoadingPayments] = useState(false);
     const [selectedMode, setSelectedMode] = useState('enhance');
-    const [ageConfirmed18, setAgeConfirmed18] = useState(false);
-    const [pendingAdultMode, setPendingAdultMode] = useState(null);
-
-    useEffect(() => {
-        const rafId = requestAnimationFrame(() => {
-            try {
-                if (localStorage.getItem('xip_age_confirmed_18') === '1') {
-                    setAgeConfirmed18(true);
-                    setSelectedMode('bikini');
-                }
-            } catch {
-                // ignore
-            }
-        });
-        return () => cancelAnimationFrame(rafId);
-    }, []);
-
     const handleSelectMode = (mode) => {
-        if ((mode === 'bikini' || mode === 'nude') && !ageConfirmed18) {
-            setPendingAdultMode(mode);
+        if (mode === 'faceswap') {
+            setActiveTab('faceswap');
             return;
         }
         setSelectedMode(mode);
-    };
-
-    const handleConfirmAdultAge = () => {
-        setAgeConfirmed18(true);
-        try {
-            localStorage.setItem('xip_age_confirmed_18', '1');
-        } catch {
-            // ignore
-        }
-        setSelectedMode(pendingAdultMode || 'bikini');
-        setPendingAdultMode(null);
     };
     const [provider, setProvider] = useState('agnes');
     const [selectedModel, setSelectedModel] = useState('agnes-image-2.5-flash');
@@ -606,17 +578,12 @@ function DashboardContent() {
     const handleGenerate = async (e) => {
         if (e) e.preventDefault();
 
-        if ((selectedMode === 'bikini' || selectedMode === 'nude') && !ageConfirmed18) {
-            setPendingAdultMode(selectedMode);
-            return;
-        }
-
         // Check for sufficient coins (Pro Max users have unlimited generations without coin deduction)
-        const cost = selectedMode === 'nude' ? 6 : (selectedMode === 'enhance' ? 1 : 2);
+        const cost = selectedMode === 'enhance' ? 1 : 2;
         if (!isProMax && (displayUser?.coins || 0) < cost) {
-            const modeLabel = selectedMode === 'nude'
-                ? 'Nude'
-                : (selectedMode === 'remover' ? 'Mask Eraser' : (selectedMode === 'enhance' ? 'HD Color & Clear' : 'Bikini'));
+            const modeLabel = selectedMode === 'remover'
+                ? 'Mask Eraser'
+                : (selectedMode === 'enhance' ? 'HD Color & Clear' : 'Bikini');
             alert(`Insufficient credits. ${modeLabel} mode requires ${cost} coin${cost === 1 ? '' : 's'}. Redirecting to plans...`);
             router.push('/pricing');
             return;
@@ -978,28 +945,7 @@ function DashboardContent() {
                                         <label className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-900/30 ml-1">{provider === 'agnes' ? '3' : '2'}. Select Style</label>
                                         <div className="grid grid-cols-2 gap-4">
                                             <button
-                                                onClick={() => handleSelectMode('bikini')}
-                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${selectedMode === 'bikini' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
-                                            >
-                                                <span className="text-2xl">👙</span>
-                                                <div className="text-center">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Bikini Mode</p>
-                                                    <p className="text-[9px] font-bold text-blue-600">{isProMax ? 'Unlimited' : '2 Coins'}</p>
-                                                </div>
-                                            </button>
-                                            <button
-                                                onClick={() => handleSelectMode('nude')}
-                                                disabled={!isProMax && (displayUser?.coins || 0) < 6}
-                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 6 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'nude' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
-                                            >
-                                                <span className="text-2xl">🔞</span>
-                                                <div className="text-center">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Nude Mode</p>
-                                                    <p className="text-[9px] font-bold text-blue-600">{isProMax ? 'Unlimited' : '6 Coins'}</p>
-                                                </div>
-                                            </button>
-                                            <button
-                                                onClick={() => setSelectedMode('remover')}
+                                                onClick={() => handleSelectMode('remover')}
                                                 disabled={!isProMax && (displayUser?.coins || 0) < 2}
                                                 className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 2 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'remover' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
                                             >
@@ -1010,14 +956,35 @@ function DashboardContent() {
                                                 </div>
                                             </button>
                                             <button
-                                                onClick={() => setSelectedMode('enhance')}
+                                                onClick={() => handleSelectMode('enhance')}
                                                 disabled={!isProMax && (displayUser?.coins || 0) < 1}
                                                 className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 1 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'enhance' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
                                             >
                                                 <span className="text-2xl">🌈</span>
                                                 <div className="text-center">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">HD Color & Clear</p>
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">HD Color &amp; Clear</p>
                                                     <p className="text-[8px] font-bold text-blue-600">{isProMax ? 'Sharp & Colorful • Unlimited' : 'Sharp & Colorful • 1 Coin'}</p>
+                                                </div>
+                                            </button>
+                                            <button
+                                                onClick={() => handleSelectMode('faceswap')}
+                                                className="p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 border-blue-50 bg-white hover:border-blue-200"
+                                            >
+                                                <span className="text-2xl">🔄</span>
+                                                <div className="text-center">
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Face Swap</p>
+                                                    <p className="text-[8px] font-bold text-blue-600">{isProMax ? '1:1 Match • Unlimited' : '1:1 Match • 2 Coins'}</p>
+                                                </div>
+                                            </button>
+                                            <button
+                                                onClick={() => handleSelectMode('bikini')}
+                                                disabled={!isProMax && (displayUser?.coins || 0) < 2}
+                                                className={`p-6 rounded-[2rem] border-2 transition-all flex flex-col items-center gap-3 ${!isProMax && (displayUser?.coins || 0) < 2 ? 'opacity-40 cursor-not-allowed bg-gray-50 border-gray-100' : selectedMode === 'bikini' ? 'border-blue-600 bg-blue-50/50' : 'border-blue-50 bg-white hover:border-blue-200'}`}
+                                            >
+                                                <span className="text-2xl">👙</span>
+                                                <div className="text-center">
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-blue-950">Bikini Mode</p>
+                                                    <p className="text-[9px] font-bold text-blue-600">{isProMax ? 'Unlimited' : '2 Coins'}</p>
                                                 </div>
                                             </button>
                                         </div>
@@ -2047,45 +2014,6 @@ function DashboardContent() {
                         </div>
                     )
                     }
-
-                    {/* 18+ Age Confirmation Modal for Adult Modes */}
-                    {pendingAdultMode && (
-                        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-blue-950/40 backdrop-blur-sm animate-fade-in">
-                            <div className="bg-white rounded-[2.5rem] p-8 sm:p-10 max-w-md w-full shadow-2xl border border-blue-50 text-center space-y-6 animate-slide-up relative overflow-hidden">
-                                <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-600 to-indigo-600"></div>
-                                <button
-                                    type="button"
-                                    onClick={() => setPendingAdultMode(null)}
-                                    className="absolute top-6 right-6 w-8 h-8 flex items-center justify-center rounded-full bg-blue-50 text-blue-900/40 hover:bg-red-50 hover:text-red-500 transition-all font-bold"
-                                >
-                                    ×
-                                </button>
-                                <div className="w-16 h-16 mx-auto bg-blue-50 rounded-full flex items-center justify-center text-3xl">
-                                    🔞
-                                </div>
-                                <h2 className="text-2xl font-black text-blue-950 tracking-tighter">18+ Age Confirmation</h2>
-                                <p className="text-sm font-semibold text-blue-950/65 leading-relaxed">
-                                    {pendingAdultMode === 'nude' ? 'Nude Mode' : 'Bikini Mode'} is intended strictly for adults aged 18 and older and only for consensual photos. Please confirm you are at least 18 years old to continue.
-                                </p>
-                                <div className="pt-2 space-y-3">
-                                    <button
-                                        type="button"
-                                        onClick={handleConfirmAdultAge}
-                                        className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-blue-700 transition-all shadow-xl shadow-blue-600/20"
-                                    >
-                                        I Confirm I Am 18+
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPendingAdultMode(null)}
-                                        className="w-full py-4 bg-gray-50 text-blue-950/50 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-gray-100 transition-all"
-                                    >
-                                        Cancel
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
 
                     {/* Limit Modal removed: all users with coins can generate without daily cap */}
 
