@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase as adminDb } from "@/lib/supabase";
 import { getAuthenticatedUser } from "@/lib/auth-helpers";
+import { clearTelegramConfigCache } from "@/lib/telegram";
 
 const TABLE_NAME = "system_settings";
 
@@ -56,6 +57,10 @@ export async function POST(req) {
                 }, { status: 400 });
             }
             throw error;
+        }
+
+        if (key === 'telegram_config') {
+            clearTelegramConfigCache();
         }
 
         return NextResponse.json({ success: true, message: "Setting updated" });

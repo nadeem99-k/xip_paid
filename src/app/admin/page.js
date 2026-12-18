@@ -52,6 +52,7 @@ export default function AdminDashboard() {
     const [appPushFilter, setAppPushFilter] = useState('all'); // 'all' | 'push' | 'app'
     const [telegramBots, setTelegramBots] = useState([]);
     const [settingUpTelegram, setSettingUpTelegram] = useState(false);
+    const [testingTelegram, setTestingTelegram] = useState(false);
 
     // Calculate total remaining images from API keys
     const totalImagesLeft = useMemo(() => {
@@ -485,6 +486,42 @@ export default function AdminDashboard() {
         } finally {
             setSettingUpTelegram(false);
         }
+    };
+
+    const handleTestTelegramMessage = async () => {
+        const bot_token = (settings.telegram_config?.bot_token || '').trim();
+        const chat_id = (settings.telegram_config?.chat_id || '').trim();
+        if (!bot_token || !chat_id) {
+            showToast('Please enter both Bot Token and Chat ID first', 'error');
+            return;
+        }
+        setTestingTelegram(true);
+        try {
+            const res = await fetch('/api/admin/telegram/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bot_token, chat_id }),
+            });
+            const data = await res.json();
+            if (data.success) {
+                showToast(data.message || 'Test message sent to Telegram!');
+            } else {
+                showToast(data.error || 'Failed to send test message', 'error');
+            }
+        } catch (e) {
+            showToast('Failed to send test message', 'error');
+        } finally {
+            setTestingTelegram(false);
+        }
+    };
+
+    const handleRemoveTelegramConfig = async () => {
+        setSettings(prev => ({
+            ...prev,
+            telegram_config: { bot_token: '', chat_id: '' }
+        }));
+        await updateSetting('telegram_config', { bot_token: '', chat_id: '' });
+        fetchTelegramStatus();
     };
 
     const fetchPushStats = async (signal) => {
@@ -3350,6 +3387,24 @@ export default function AdminDashboard() {
                                                 >
                                                     {savingSettings ? 'Saving...' : 'Save Bot Config'}
                                                 </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={testingTelegram}
+                                                    onClick={handleTestTelegramMessage}
+                                                    className="px-6 py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50 active:scale-95"
+                                                >
+                                                    {testingTelegram ? 'Sending...' : 'Test Message 📨'}
+                                                </button>
+                                                {(settings.telegram_config?.bot_token || settings.telegram_config?.chat_id) && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={savingSettings}
+                                                        onClick={handleRemoveTelegramConfig}
+                                                        className="px-5 py-4 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] transition-all disabled:opacity-50 active:scale-95"
+                                                    >
+                                                        Remove 🗑️
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
                                                     disabled={settingUpTelegram}

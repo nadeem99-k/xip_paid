@@ -11,6 +11,11 @@ const NOTIFY_CHAT_ID = process.env.NOTIFY_CHAT_ID;
 let cachedAdminTelegram = null;
 let cachedAdminTelegramAt = 0;
 
+export function clearTelegramConfigCache() {
+    cachedAdminTelegram = null;
+    cachedAdminTelegramAt = 0;
+}
+
 export async function getAdminTelegramConfig() {
     const now = Date.now();
     if (cachedAdminTelegram && now - cachedAdminTelegramAt < 10000) {
