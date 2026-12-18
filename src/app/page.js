@@ -6,12 +6,12 @@ import { DEFAULT_COIN_PACKS, DEFAULT_PRO_MAX_OFFER, PRO_MAX_PLAN, mergeCoinPacks
 
 const slides = [
   {
-    image: "/images/slider-1.webp",
-    width: 1280,
-    height: 720,
+    image: "/images/bikini-showcase.jpg",
+    width: 960,
+    height: 1280,
     titleTop: "AI Photo",
     titleAccent: "Editor",
-    subtitle: "Photorealistic Face Swap, HD enhancement, and studio edits with exact face, pose, and background preservation.",
+    subtitle: "Photorealistic Bikini Mode, Face Swap, HD enhancement, and studio edits with exact face, pose, and background preservation.",
     tag: "Smart AI Studio"
   },
   {
