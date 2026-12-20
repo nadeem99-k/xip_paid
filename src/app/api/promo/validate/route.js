@@ -6,6 +6,31 @@ import { supabase as adminDb } from "@/lib/supabase";
 export async function GET(req) {
     try {
         const { searchParams } = new URL(req.url);
+        const checkMode = searchParams.get("check");
+
+        // GET /api/promo/validate?check=active
+        // Returns whether at least one active, non-expired, non-maxed promo code exists
+        if (checkMode === "active") {
+            const { data: promos, error: listErr } = await adminDb
+                .from("promo_codes")
+                .select("is_active, usage_count, max_uses, expires_at")
+                .eq("is_active", true);
+
+            if (listErr || !Array.isArray(promos)) {
+                return NextResponse.json({ hasActivePromo: false });
+            }
+
+            const now = Date.now();
+            const hasActivePromo = promos.some((p) => {
+                if (!p.is_active) return false;
+                if (p.max_uses !== null && p.max_uses !== undefined && (p.usage_count || 0) >= p.max_uses) return false;
+                if (p.expires_at && Date.parse(p.expires_at) <= now) return false;
+                return true;
+            });
+
+            return NextResponse.json({ hasActivePromo });
+        }
+
         const code = searchParams.get("code");
 
         if (!code) {

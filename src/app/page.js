@@ -9,10 +9,10 @@ const slides = [
     image: "/images/bikini-showcase.jpg",
     width: 960,
     height: 1280,
-    titleTop: "AI Photo",
-    titleAccent: "Editor",
-    subtitle: "Photorealistic Bikini Mode, Face Swap, HD enhancement, and studio edits with exact face, pose, and background preservation.",
-    tag: "Smart AI Studio"
+    titleTop: "Next-Gen",
+    titleAccent: "AI Studio",
+    subtitle: "Private 18+ NSFW-supported creative studio featuring Bikini Mode, Nude Mode, Face Swap, Mask Eraser, and Ultra-HD enhancement.",
+    tag: "18+ NSFW Supported"
   },
   {
     image: "/images/slider-2.webp",
@@ -35,6 +35,31 @@ const slides = [
 ];
 
 const studioModes = [
+  {
+    id: "bikini",
+    icon: "👙",
+    title: "Bikini Mode",
+    cost: "2 Coins",
+    badge: "Popular",
+    image: "/images/bikini-showcase.jpg",
+    width: 960,
+    height: 1280,
+    desc: "Transform outfits into realistic beachwear & bikini styles while locking exact face, pose, and lighting.",
+    highlights: ["1:1 face & pose preservation", "Natural skin tone & shadows", "High-resolution studio output"]
+  },
+  {
+    id: "nude",
+    icon: "🔥",
+    title: "Nude Mode (18+)",
+    cost: "6 Coins",
+    badge: "NSFW • 18+",
+    image: "/images/bikini-showcase.jpg",
+    width: 960,
+    height: 1280,
+    blurredPreview: true,
+    desc: "Private, adults-only creative mode with encrypted personal gallery storage and zero public feeds.",
+    highlights: ["Strictly 18+ private studio", "Hidden in your account only", "Fast dual-engine rendering"]
+  },
   {
     id: "faceswap",
     icon: "🔄",
@@ -100,8 +125,8 @@ function Reveal({ children, className = "", delay = 0 }) {
     const el = ref.current;
     if (!el) return;
     if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
+      const raf = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(raf);
     }
 
     const observer = new IntersectionObserver(
@@ -135,7 +160,7 @@ export default function Home() {
   const { user, isLoading } = useUser();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [activeModeId, setActiveModeId] = useState("faceswap");
+  const [activeModeId, setActiveModeId] = useState("bikini");
   const [openFaq, setOpenFaq] = useState(0);
   const [coinPacks, setCoinPacks] = useState(DEFAULT_COIN_PACKS);
   const [proMaxPlan, setProMaxPlan] = useState(PRO_MAX_PLAN);
@@ -184,10 +209,14 @@ export default function Home() {
     <div className="flex flex-col items-center bg-white min-h-screen overflow-x-hidden">
       {/* Hero Section */}
       <section
-        className="w-full min-h-[90vh] md:min-h-screen relative overflow-hidden bg-white flex items-center pt-24 pb-24"
+        className="w-full min-h-[92vh] md:min-h-screen relative overflow-hidden bg-slate-950 flex items-center pt-24 pb-28"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
+        {/* Ambient Mesh Glow */}
+        <div className="absolute -top-32 -left-24 w-[32rem] h-[32rem] bg-fuchsia-600/20 rounded-full blur-[120px] pointer-events-none z-10" />
+        <div className="absolute top-1/3 -right-24 w-[30rem] h-[30rem] bg-blue-600/20 rounded-full blur-[120px] pointer-events-none z-10" />
+
         {/* Smooth Cross-fade Backdrop */}
         <div className="absolute inset-0 z-0">
           {slides.map((slide, index) => (
@@ -205,12 +234,12 @@ export default function Home() {
                 loading={index === 0 ? "eager" : "lazy"}
                 fetchPriority={index === 0 ? "high" : undefined}
                 decoding={index === 0 ? "sync" : "async"}
-                className={`w-full h-full object-cover transition-transform duration-[6500ms] ease-out ${
-                  index === currentSlide ? "scale-105" : "scale-100"
+                className={`w-full h-full object-cover object-top transition-transform duration-[6500ms] ease-out ${
+                  index === currentSlide ? "scale-105 opacity-35" : "scale-100 opacity-20"
                 }`}
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-white/60 to-white pointer-events-none" />
-              <div className="absolute inset-0 bg-gradient-to-r from-white/85 via-white/45 to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950/65 to-slate-950 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/70 to-transparent pointer-events-none" />
             </div>
           ))}
         </div>
@@ -218,44 +247,49 @@ export default function Home() {
         {/* Split Hero Content */}
         <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <div className="lg:col-span-7 min-w-0 text-center lg:text-left flex flex-col items-center lg:items-start animate-fade-in-up">
-            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 bg-blue-600/95 backdrop-blur-md text-white text-[10px] font-black tracking-[0.28em] uppercase rounded-full mb-6 border border-white/30 shadow-lg shadow-blue-600/20">
-              <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
+            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 bg-white/10 backdrop-blur-xl text-white text-[10px] font-black tracking-[0.26em] uppercase rounded-full mb-6 border border-white/15 shadow-lg">
+              <span className="w-2 h-2 bg-rose-400 rounded-full animate-pulse" />
               <span>{activeSlide.tag}</span>
             </div>
 
-            <p className="text-xs sm:text-sm font-black tracking-[0.2em] uppercase text-blue-700 mb-3">
-              XIP AI — Premium AI Photo Studio
+            <p className="text-xs sm:text-sm font-black tracking-[0.24em] uppercase text-fuchsia-300/90 mb-3">
+              XIP AI — Private 18+ AI Studio
             </p>
 
-            <h1 className="text-[clamp(2rem,7vw,4.5rem)] font-black tracking-tight text-blue-950 mb-5 leading-[1.06] drop-shadow-sm max-w-full break-words">
-              AI Photo Editor,{" "}
-              <span className="text-gradient italic font-semibold">Face Swap &amp; HD Photo Enhancer</span>
+            <h1 className="text-[clamp(2.2rem,6.8vw,4.75rem)] font-black tracking-tight text-white mb-5 leading-[1.03] max-w-full break-words">
+              Create Without Limits,{" "}
+              <span className="bg-gradient-to-r from-fuchsia-400 via-violet-300 to-sky-300 bg-clip-text text-transparent italic font-semibold">
+                Private &amp; Ultra-HD
+              </span>
             </h1>
 
-            <p className="text-base sm:text-lg md:text-xl text-blue-950/75 font-medium tracking-tight max-w-xl mb-6 leading-relaxed">
+            <p className="text-base sm:text-lg md:text-xl text-slate-300 font-medium tracking-tight max-w-xl mb-7 leading-relaxed">
               {activeSlide.subtitle}
             </p>
 
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 mb-8">
-              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-blue-700 bg-blue-50/95 backdrop-blur-sm border border-blue-100 px-3.5 py-1.5 rounded-full">
-                🎁 1 Free Coin Every 24h
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-rose-200 bg-rose-500/15 backdrop-blur-sm border border-rose-400/25 px-3.5 py-1.5 rounded-full">
+                🔥 18+ NSFW Supported
               </span>
-              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-green-700 bg-green-50/95 backdrop-blur-sm border border-green-100 px-3.5 py-1.5 rounded-full">
-                🤝 +6 Coins Per Signup Invite
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-sky-200 bg-sky-500/15 backdrop-blur-sm border border-sky-400/25 px-3.5 py-1.5 rounded-full">
+                🎁 1 Free Coin / 24h
+              </span>
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-200 bg-emerald-500/15 backdrop-blur-sm border border-emerald-400/25 px-3.5 py-1.5 rounded-full">
+                🤝 +6 Coins Per Invite
               </span>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3.5 w-full sm:w-auto">
               <Link
                 href={primaryHref}
-                className="px-9 py-4 bg-blue-600 text-white rounded-2xl text-base font-bold hover:bg-blue-700 transition-all duration-300 shadow-[0_18px_36px_rgba(37,99,235,0.25)] hover:-translate-y-0.5 active:scale-[0.98] text-center group"
+                className="px-9 py-4 bg-gradient-to-r from-fuchsia-600 via-violet-600 to-blue-600 text-white rounded-2xl text-sm sm:text-base font-black uppercase tracking-wider hover:brightness-110 transition-all duration-300 shadow-[0_20px_45px_rgba(168,85,247,0.35)] hover:-translate-y-0.5 active:scale-[0.98] text-center group"
               >
-                {!isLoading && user ? "Enter AI Studio" : "Get Started Free"}{" "}
+                {!isLoading && user ? "Enter AI Studio" : "Start Creating Free"}{" "}
                 <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">→</span>
               </Link>
               <Link
                 href="/pricing"
-                className="px-9 py-4 bg-white/90 backdrop-blur-md border border-blue-200 text-blue-950 rounded-2xl text-base font-bold hover:bg-blue-50 hover:border-blue-300 transition-all duration-300 hover:-translate-y-0.5 text-center"
+                className="px-9 py-4 bg-white/10 backdrop-blur-md border border-white/20 text-white rounded-2xl text-sm sm:text-base font-bold hover:bg-white/15 hover:border-white/30 transition-all duration-300 hover:-translate-y-0.5 text-center"
               >
                 View Coin Packs
               </Link>
@@ -264,8 +298,8 @@ export default function Home() {
 
           {/* Right Live Studio Preview Card */}
           <div className="lg:col-span-5 hidden md:block">
-            <div className="bg-white/85 backdrop-blur-xl rounded-[2.5rem] p-4 border border-white shadow-2xl shadow-blue-950/10 space-y-4">
-              <div className="relative aspect-[4/3] rounded-[2rem] overflow-hidden bg-blue-50">
+            <div className="bg-white/10 backdrop-blur-2xl rounded-[2.5rem] p-4 border border-white/15 shadow-[0_30px_80px_rgba(0,0,0,0.45)] space-y-4">
+              <div className="relative aspect-[3/4] max-h-[430px] w-full rounded-[2rem] overflow-hidden bg-slate-900">
                 <img
                   src={activeSlide.image}
                   alt="XIP AI Studio Preview"
@@ -274,15 +308,15 @@ export default function Home() {
                   loading={currentSlide === 0 ? "eager" : "lazy"}
                   className="w-full h-full object-cover object-top transition-all duration-700 ease-out"
                 />
-                <div className="absolute top-3.5 left-3.5 px-3 py-1 bg-white/90 backdrop-blur-md rounded-full text-[9px] font-black uppercase tracking-widest text-blue-950 shadow-sm">
-                  🔒 Private Studio Engine
+                <div className="absolute top-3.5 left-3.5 px-3 py-1.5 bg-slate-950/75 backdrop-blur-md rounded-full text-[9px] font-black uppercase tracking-widest text-white border border-white/15 shadow-sm">
+                  🔒 Encrypted Private Studio
                 </div>
-                <div className="absolute bottom-3.5 inset-x-3.5 p-3.5 bg-white/90 backdrop-blur-md rounded-2xl border border-white flex items-center justify-between">
+                <div className="absolute bottom-3.5 inset-x-3.5 p-3.5 bg-slate-950/75 backdrop-blur-xl rounded-2xl border border-white/15 flex items-center justify-between">
                   <div>
-                    <p className="text-[9px] font-black uppercase tracking-widest text-blue-500">Dual Engine Failover</p>
-                    <p className="text-xs font-black text-blue-950">Agnes 2.5 Flash + FLUX.2</p>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">Dual Engine Failover</p>
+                    <p className="text-xs font-black text-white">Agnes 2.5 Flash + FLUX.2</p>
                   </div>
-                  <span className="px-2.5 py-1 bg-green-50 text-green-700 rounded-lg text-[9px] font-black uppercase tracking-widest border border-green-100">
+                  <span className="px-2.5 py-1 bg-emerald-500/20 text-emerald-300 rounded-lg text-[9px] font-black uppercase tracking-widest border border-emerald-400/25">
                     Online
                   </span>
                 </div>
@@ -296,11 +330,11 @@ export default function Home() {
                     onClick={() => setCurrentSlide(idx)}
                     className={`p-2.5 rounded-xl text-left border transition-all duration-300 ${
                       idx === currentSlide
-                        ? "bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/20"
-                        : "bg-blue-50/60 text-blue-950 border-blue-100/60 hover:bg-blue-50"
+                        ? "bg-gradient-to-r from-fuchsia-600 to-blue-600 text-white border-white/25 shadow-lg shadow-fuchsia-600/20"
+                        : "bg-white/5 text-slate-200 border-white/10 hover:bg-white/10"
                     }`}
                   >
-                    <p className={`text-[9px] font-black uppercase tracking-wider ${idx === currentSlide ? "text-blue-100" : "text-blue-500"}`}>
+                    <p className={`text-[9px] font-black uppercase tracking-wider ${idx === currentSlide ? "text-white/80" : "text-slate-400"}`}>
                       0{idx + 1}
                     </p>
                     <p className="text-[11px] font-bold truncate mt-0.5">{s.tag}</p>
@@ -320,7 +354,7 @@ export default function Home() {
               aria-label={`Show slide ${index + 1}`}
               onClick={() => setCurrentSlide(index)}
               className={`h-2 rounded-full transition-all duration-500 ${
-                index === currentSlide ? "w-10 bg-blue-600 shadow-sm" : "w-2.5 bg-blue-200"
+                index === currentSlide ? "w-10 bg-fuchsia-400 shadow-sm" : "w-2.5 bg-white/30"
               }`}
             />
           ))}
@@ -413,15 +447,26 @@ export default function Home() {
             {/* Active Mode Detail Panel */}
             <div className="lg:col-span-6 bg-blue-50/50 border border-blue-100 rounded-[2.5rem] p-6 md:p-8 flex flex-col justify-between gap-6">
               <div className="grid sm:grid-cols-2 gap-6 items-center">
-                <div className="aspect-[4/5] rounded-[1.75rem] overflow-hidden border-2 border-white shadow-lg bg-white">
+                <div className="relative aspect-[4/5] rounded-[1.75rem] overflow-hidden border-2 border-white shadow-lg bg-slate-900">
                   <img
                     src={activeMode.image}
                     alt={activeMode.title}
                     width={activeMode.width}
                     height={activeMode.height}
                     loading="lazy"
-                    className="w-full h-full object-cover object-top transition-all duration-500"
+                    className={`w-full h-full object-cover object-top transition-all duration-500 ${
+                      activeMode.blurredPreview ? "blur-xl scale-110 opacity-75" : ""
+                    }`}
                   />
+                  {activeMode.blurredPreview && (
+                    <div className="absolute inset-0 bg-slate-950/45 flex flex-col items-center justify-center p-4 text-center">
+                      <div className="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-2xl mb-3">
+                        🔒
+                      </div>
+                      <p className="text-xs font-black uppercase tracking-widest text-white">18+ Private Mode</p>
+                      <p className="text-[10px] font-medium text-white/75 mt-1">Open Studio to unlock</p>
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-5">
                   <div className="inline-flex items-center gap-2 px-3 py-1 bg-white border border-blue-100 rounded-full text-[10px] font-black uppercase tracking-widest text-blue-600">

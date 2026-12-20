@@ -24,6 +24,10 @@ function DashboardContent() {
     // UI State
     useEffect(() => {
         setIsMounted(true);
+        fetch('/api/promo/validate?check=active', { cache: 'no-store' })
+            .then(res => res.json())
+            .then(data => setHasActivePromo(Boolean(data?.hasActivePromo)))
+            .catch(() => setHasActivePromo(false));
     }, []);
 
     const [isMounted, setIsMounted] = useState(false);
@@ -53,6 +57,7 @@ function DashboardContent() {
     const [paymentProof, setPaymentProof] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
     const [paymentMessage, setPaymentMessage] = useState({ type: null, text: null });
+    const [hasActivePromo, setHasActivePromo] = useState(false);
     const [promoInput, setPromoInput] = useState('');
     const [promoStatus, setPromoStatus] = useState(null);
     const [promoData, setPromoData] = useState(null);
@@ -2043,7 +2048,8 @@ function DashboardContent() {
                                         </div>
                                     </div>
 
-                                    {/* Promo Code Section */}
+                                    {/* Promo Code Section (only shown when an active promo code exists in Admin Panel) */}
+                                    {hasActivePromo && (
                                     <div className="space-y-3">
                                         <label className="text-[10px] font-black text-blue-950/30 uppercase tracking-[0.3em] ml-2">🎟️ Have a Promo Code?</label>
                                         {promoStatus === 'valid' ? (
@@ -2083,6 +2089,7 @@ function DashboardContent() {
                                             <p className="text-[10px] font-black text-red-500 uppercase tracking-widest ml-2">⚠️ {promoError}</p>
                                         )}
                                     </div>
+                                    )}
 
                                     <form onSubmit={handlePaymentUpload} className="space-y-8 bg-white p-10 rounded-[3rem] border border-blue-100 shadow-2xl shadow-blue-950/[0.03]">
                                         <div className="space-y-6">

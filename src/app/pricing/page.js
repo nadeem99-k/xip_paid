@@ -25,6 +25,7 @@ export default function PricingPage() {
     const [pushBannerState, setPushBannerState] = useState('idle'); // 'idle' | 'enabled' | 'denied'
 
     // Promo Code State
+    const [hasActivePromo, setHasActivePromo] = useState(false);
     const [promoInput, setPromoInput] = useState('');
     const [promoStatus, setPromoStatus] = useState(null); // null | 'checking' | 'valid' | 'invalid'
     const [promoData, setPromoData] = useState(null); // { code, discount_percent }
@@ -41,6 +42,11 @@ export default function PricingPage() {
     const [proMaxTimeLeft, setProMaxTimeLeft] = useState(null);
 
     useEffect(() => {
+        fetch('/api/promo/validate?check=active', { cache: 'no-store' })
+            .then(res => res.json())
+            .then(data => setHasActivePromo(Boolean(data?.hasActivePromo)))
+            .catch(() => setHasActivePromo(false));
+
         fetch('/api/settings')
             .then(res => res.json())
             .then(data => {
@@ -497,7 +503,8 @@ export default function PricingPage() {
                             </div>
                         </PaymentAccountsCard>
 
-                        {/* Promo Code Section */}
+                        {/* Promo Code Section (only shown when an active promo code exists in Admin Panel) */}
+                        {hasActivePromo && (
                         <div className="space-y-3">
                             <label htmlFor="pricing-promo-input" className="text-[10px] font-black text-blue-950/40 uppercase tracking-[0.2em] ml-1">🎟️ Have a Promo Code?</label>
                             {promoStatus === 'valid' ? (
@@ -539,6 +546,7 @@ export default function PricingPage() {
                                 <p role="alert" className="text-[11px] font-black text-red-600 tracking-wide ml-1">⚠️ {promoError}</p>
                             )}
                         </div>
+                        )}
 
                         {/* Upload Form */}
                         <form onSubmit={handlePaymentUpload} className="space-y-6 sm:space-y-8">
