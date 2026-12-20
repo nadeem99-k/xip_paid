@@ -50,7 +50,7 @@ export async function POST(req) {
                     name: email.split('@')[0],
                     full_name: email.split('@')[0],
                     package: 'free',
-                    coins: 3,
+                    coins: 4,
                     role: 'user',
                     referral_code: referralCode,
                     referral_count: 0,
@@ -85,7 +85,7 @@ export async function POST(req) {
                     // Give the NEW user a small bonus for being referred (+2 coins)
                     const { error: bonusError } = await supabase
                         .from("users")
-                        .update({ coins: 5 }) // Base 3 + 2 Bonus
+                        .update({ coins: 6 }) // Base 4 + 2 Bonus
                         .eq("email", email);
 
                     if (bonusError) console.warn("[Signup API] Failed to award referred user bonus:", bonusError.message);

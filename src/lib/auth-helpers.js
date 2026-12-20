@@ -183,7 +183,7 @@ export async function getAuthenticatedUser(ipAddress = null, options = {}) {
             full_name: authUser.user_metadata?.full_name || authUser.user_metadata?.name || "",
             role: isAdminEmail(authUser.email) ? "admin" : "user",
             package: isFlagged ? "banned" : "free",
-            coins: isFlagged ? 0 : 1, // 0 coins for banned users
+            coins: isFlagged ? 0 : 4, // 4 free welcome coins (0 for banned users)
             referral_code: referralCode,
             referral_count: 0,
             referral_rewarded_count: 0,
