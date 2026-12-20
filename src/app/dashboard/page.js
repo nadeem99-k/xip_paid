@@ -1550,41 +1550,43 @@ function DashboardContent() {
                             ) : history.length > 0 ? (
                                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
                                     {history.map((item) => (
-                                        <div key={item.id} className="group relative aspect-[3/4] rounded-[2rem] overflow-hidden border border-blue-50 shadow-lg hover:-translate-y-2 transition-all">
-                                            <img src={item.image_url} alt={item.prompt} className="w-full h-full object-cover" />
-                                            <div className="absolute inset-x-0 bottom-0 p-6 bg-gradient-to-t from-blue-950/90 to-transparent translate-y-full group-hover:translate-y-0 transition-transform">
-                                                <div className="flex justify-between items-start mb-2">
-                                                    <div>
-                                                        <p className="text-[9px] font-black text-white/50 uppercase tracking-widest">{item.mode === 'remover' ? 'Mask Eraser' : item.mode === 'enhance' ? 'HD Color & Clear' : `${item.mode} Mode`}</p>
-                                                        <p className="text-[7px] text-blue-400 font-bold uppercase tracking-widest">
-                                                            {getCleanName('providers', item.provider)} • {item.provider === 'agnes' ? getCleanName('models', item.model) : 'Standard AI'}
-                                                        </p>
-                                                    </div>
-                                                    <p className="text-[7px] text-white/30 font-bold">{new Date(item.timestamp).toLocaleDateString()}</p>
+                                        <div key={item.id} className="group relative aspect-[3/4] rounded-[2rem] overflow-hidden border border-blue-50 shadow-lg hover:-translate-y-2 transition-all bg-slate-100">
+                                            <img src={item.image_url} alt={item.prompt || 'Generated photo'} className="w-full h-full object-cover" />
+                                            {/* Always visible bottom bar with Download button */}
+                                            <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 bg-gradient-to-t from-blue-950/95 via-blue-950/75 to-transparent flex flex-col gap-2">
+                                                <div className="flex justify-between items-center gap-2">
+                                                    <p className="text-[9px] font-black text-white/80 uppercase tracking-widest truncate">
+                                                        {item.mode === 'remover' ? 'Mask Eraser' : item.mode === 'enhance' ? 'HD Color & Clear' : `${item.mode} Mode`}
+                                                    </p>
+                                                    <p className="text-[8px] text-white/60 font-bold shrink-0">{new Date(item.timestamp).toLocaleDateString()}</p>
                                                 </div>
-                                                <p className="text-[10px] text-white font-bold tracking-tight line-clamp-2 italic mb-4">&quot;{item.prompt}&quot;</p>
                                                 <div className="flex gap-2">
                                                     <button
-                                                        onClick={() => handleDownload(item.image_url)}
-                                                        className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-[8px] font-black uppercase tracking-widest text-center hover:bg-blue-500 transition-colors"
+                                                        type="button"
+                                                        onClick={() => handleDownload(item.image_url, `xip-${item.mode || 'photo'}-${item.id}.png`)}
+                                                        className="flex-1 py-2.5 px-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg shadow-blue-600/30 active:scale-95 transition-all"
                                                     >
-                                                        Save
+                                                        <span>⬇️</span>
+                                                        <span>Download</span>
                                                     </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            navigator.clipboard.writeText(item.prompt);
-                                                            alert("Prompt copied to clipboard!");
-                                                        }}
-                                                        className="px-4 py-2.5 bg-white/10 text-white rounded-xl text-[10px] hover:bg-white/20 transition-colors"
-                                                        title="Copy Prompt"
-                                                    >
-                                                        📋
-                                                    </button>
-
+                                                    {item.prompt && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                navigator.clipboard.writeText(item.prompt);
+                                                                alert("Prompt copied to clipboard!");
+                                                            }}
+                                                            className="px-3 py-2.5 bg-white/15 backdrop-blur-sm text-white rounded-xl text-[10px] hover:bg-white/25 transition-colors"
+                                                            title="Copy Prompt"
+                                                        >
+                                                            📋
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
                                             {/* Always visible delete button - top right corner */}
                                             <button
+                                                type="button"
                                                 onClick={() => handleDelete(item.id)}
                                                 className="absolute top-3 right-3 w-9 h-9 bg-red-500 hover:bg-red-600 text-white rounded-xl flex items-center justify-center text-sm shadow-lg transition-all hover:scale-110 active:scale-95 z-10"
                                                 title="Delete"
