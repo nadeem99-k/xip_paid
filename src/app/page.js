@@ -41,7 +41,7 @@ const studioModes = [
     title: "Bikini Mode",
     cost: "2 Coins",
     badge: "Popular",
-    image: "/images/bikini-showcase.jpg",
+    image: "/images/bikini-showcase-2.jpg",
     width: 960,
     height: 1280,
     desc: "Transform outfits into realistic beachwear & bikini styles while locking exact face, pose, and lighting.",
@@ -53,12 +53,12 @@ const studioModes = [
     title: "Nude Mode (18+)",
     cost: "6 Coins",
     badge: "NSFW • 18+",
-    image: "/images/bikini-showcase.jpg",
+    image: "/images/bikini-showcase-3.jpg",
     width: 960,
     height: 1280,
     blurredPreview: true,
     desc: "Private, adults-only creative mode with encrypted personal gallery storage and zero public feeds.",
-    highlights: ["Strictly 18+ private studio", "Hidden in your account only", "Fast dual-engine rendering"]
+    highlights: ["Strictly 18+ private studio", "Hidden in your account only", "Fast private HD rendering"]
   },
   {
     id: "faceswap",
@@ -313,8 +313,8 @@ export default function Home() {
                 </div>
                 <div className="absolute bottom-3.5 inset-x-3.5 p-3.5 bg-slate-950/75 backdrop-blur-xl rounded-2xl border border-white/15 flex items-center justify-between">
                   <div>
-                    <p className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">Dual Engine Failover</p>
-                    <p className="text-xs font-black text-white">Agnes 2.5 Flash + FLUX.2</p>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-fuchsia-300">Private AI Engine</p>
+                    <p className="text-xs font-black text-white">Ultra-HD Fast Studio</p>
                   </div>
                   <span className="px-2.5 py-1 bg-emerald-500/20 text-emerald-300 rounded-lg text-[9px] font-black uppercase tracking-widest border border-emerald-400/25">
                     Online
@@ -556,7 +556,7 @@ export default function Home() {
               <div className="absolute -inset-4 bg-blue-100/50 rounded-[3rem] blur-2xl -z-10" />
               <div className="glass p-2.5 md:p-3 rounded-[2.5rem] md:rounded-[3rem] border-white shadow-2xl relative overflow-hidden group">
                 <img
-                  src="/images/bikini-showcase.jpg"
+                  src="/images/bikini-showcase-3.jpg"
                   width={960}
                   height={1280}
                   loading="lazy"
