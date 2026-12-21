@@ -54,6 +54,7 @@ export default function AdminDashboard() {
     const [telegramBots, setTelegramBots] = useState([]);
     const [settingUpTelegram, setSettingUpTelegram] = useState(false);
     const [testingTelegram, setTestingTelegram] = useState(false);
+    const [promoteEmail, setPromoteEmail] = useState('');
 
     // Calculate total remaining images from API keys
     const totalImagesLeft = useMemo(() => {
@@ -3560,6 +3561,78 @@ export default function AdminDashboard() {
                                         )}
                                     </div>
 
+                                    {/* Admin Access & Role Management */}
+                                    <div className="bg-white p-6 md:p-10 rounded-[3rem] border border-blue-100/50 shadow-sm space-y-6 relative overflow-hidden">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                            <div className="flex items-center gap-6">
+                                                <div className="w-16 h-16 bg-indigo-600 shadow-xl shadow-indigo-600/20 text-white rounded-[1.5rem] flex items-center justify-center text-2xl">🛡️</div>
+                                                <div className="space-y-1">
+                                                    <h3 className="text-base font-black text-blue-950 uppercase tracking-widest">Admin Access Manager</h3>
+                                                    <p className="text-[10px] font-bold text-blue-400 uppercase tracking-[0.2em]">Promote users to Admin or revoke Admin access</p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col sm:flex-row gap-3">
+                                            <input
+                                                type="email"
+                                                placeholder="Enter user email to promote to Admin..."
+                                                value={promoteEmail}
+                                                onChange={(e) => setPromoteEmail(e.target.value)}
+                                                className="flex-1 px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-bold text-blue-950 focus:outline-none focus:border-indigo-500"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const clean = promoteEmail.trim().toLowerCase();
+                                                    if (!clean) {
+                                                        showToast('Please enter a user email', 'error');
+                                                        return;
+                                                    }
+                                                    const target = users.find((u) => (u.email || '').toLowerCase() === clean);
+                                                    if (!target) {
+                                                        showToast('User not found with that email', 'error');
+                                                        return;
+                                                    }
+                                                    if (target.role === 'admin') {
+                                                        showToast('This user is already an Admin', 'error');
+                                                        return;
+                                                    }
+                                                    handleUserAction(target.id, 'promote');
+                                                    setPromoteEmail('');
+                                                }}
+                                                className="px-7 py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.15em] shadow-lg shadow-indigo-600/20 transition-all active:scale-95"
+                                            >
+                                                Promote to Admin
+                                            </button>
+                                        </div>
+
+                                        <div className="space-y-3">
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900/40 ml-1">
+                                                Current Admins ({users.filter((u) => u.role === 'admin').length})
+                                            </p>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {users
+                                                    .filter((u) => u.role === 'admin')
+                                                    .map((adminUser) => (
+                                                        <div key={adminUser.id} className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100 flex items-center justify-between gap-3">
+                                                            <div className="min-w-0">
+                                                                <p className="text-xs font-black text-blue-950 truncate">{adminUser.email}</p>
+                                                                <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">Admin</p>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleUserAction(adminUser.id, 'demote')}
+                                                                className="shrink-0 px-3.5 py-2 bg-yellow-50 hover:bg-yellow-600 text-yellow-700 hover:text-white border border-yellow-200 rounded-xl font-black text-[9px] uppercase tracking-wider transition-all"
+                                                            >
+                                                                Demote
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                            </div>
+                                        </div>
+                                    </div>
+
                                     {/* Pricing Setting */}
                                     <div className="bg-white p-6 md:p-10 rounded-[3rem] border border-blue-100/50 shadow-sm space-y-10 relative overflow-hidden group">
                                         <div className="absolute top-0 right-0 w-64 h-64 bg-green-50/50 rounded-full -mr-32 -mt-32 blur-3xl group-hover:bg-green-100 transition-all duration-1000"></div>
@@ -4197,14 +4270,7 @@ export default function AdminDashboard() {
                                 </div>
                             </div>
 
-                            <div className="p-8 border-t border-blue-50 bg-blue-50/10 flex flex-wrap justify-between gap-4">
-                                <div className="flex gap-2">
-                                    {selectedUser.profile.role === 'admin' ? (
-                                        <button onClick={() => { handleUserAction(selectedUser.profile.id, 'demote'); setSelectedUser(null); }} className="px-6 py-3 bg-yellow-50 text-yellow-600 border border-yellow-100 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-yellow-600 hover:text-white transition-all">Demote to User</button>
-                                    ) : (
-                                        <button onClick={() => { handleUserAction(selectedUser.profile.id, 'promote'); setSelectedUser(null); }} className="px-6 py-3 bg-indigo-50 text-indigo-600 border border-indigo-100 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 hover:text-white transition-all">Promote to Admin</button>
-                                    )}
-                                </div>
+                            <div className="p-8 border-t border-blue-50 bg-blue-50/10 flex justify-end gap-4">
                                 <button onClick={() => setSelectedUser(null)} className="px-8 py-3 bg-gray-100 text-blue-950 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-gray-200 transition-all">Close Profile</button>
                             </div>
                         </div>
