@@ -17,6 +17,7 @@ export default function AdminDashboard() {
     const [tickets, setTickets] = useState([]);
     const [generations, setGenerations] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [adminVerified, setAdminVerified] = useState(false);
     const [activeTab, setActiveTab] = useState('payments');
     const [searchQuery, setSearchQuery] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -147,8 +148,44 @@ export default function AdminDashboard() {
         // Add more admin emails here
     ];
 
-    // Simple check: is user's email in the admin list?
-    const isAdmin = user?.email && ADMIN_EMAILS.includes(user.email.toLowerCase());
+    // Check admin access via whitelist OR database role (/api/check-admin)
+    const isAdminEmailMatch = Boolean(user?.email && ADMIN_EMAILS.includes(user.email.toLowerCase()));
+    const isAdmin = Boolean(adminVerified || isAdminEmailMatch || user?.role === 'admin');
+
+    useEffect(() => {
+        let active = true;
+        if (isLoading) return;
+
+        if (!user) {
+            setAdminVerified(false);
+            setLoading(false);
+            return;
+        }
+
+        if (isAdminEmailMatch || user.role === 'admin') {
+            setAdminVerified(true);
+            setLoading(false);
+            return;
+        }
+
+        setLoading(true);
+        fetch('/api/check-admin', { cache: 'no-store' })
+            .then((res) => res.json())
+            .then((data) => {
+                if (!active) return;
+                setAdminVerified(Boolean(data?.isAdmin));
+            })
+            .catch(() => {
+                if (!active) return;
+                setAdminVerified(false);
+            })
+            .finally(() => {
+                if (!active) return;
+                setLoading(false);
+            });
+
+        return () => { active = false; };
+    }, [isLoading, user, isAdminEmailMatch]);
 
     useEffect(() => {
         if (toast) {
@@ -1158,7 +1195,7 @@ export default function AdminDashboard() {
                 {user && (
                     <div className="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-2xl max-w-md">
                         <p className="text-xs text-yellow-800 font-bold">Your email: {user.email}</p>
-                        <p className="text-[10px] text-yellow-600 mt-2">This email is not in the admin whitelist.</p>
+                        <p className="text-[10px] text-yellow-600 mt-2">This account does not have admin access.</p>
                     </div>
                 )}
                 <div className="flex gap-3">
